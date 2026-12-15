@@ -1,5 +1,6 @@
 // Punt d'entrada: icona de la safata, drecera de teclat i actualitzacions periòdiques.
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Reflection;
@@ -10,7 +11,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Calendari a la barra")]
 [assembly: AssemblyProduct("Calendari a la barra")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 
 namespace CalendariBarra
@@ -29,10 +30,10 @@ namespace CalendariBarra
         [STAThread]
         static void Main(string[] args)
         {
-            bool mine;
+            bool mine, replaced = ReplaceOthers();
             using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\CalendariBarra.Obrir", out mine))
             {
-                if (!mine) { signal.Set(); return; } // ja està en marxa: que s'obri
+                if (!mine && !replaced) { signal.Set(); return; } // ja està en marxa: que s'obri
                 Win.DpiAware();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
@@ -44,6 +45,29 @@ namespace CalendariBarra
                 Application.Run(app);
                 w.Unregister(null);
             }
+        }
+
+        public static string Version { get { return Assembly.GetExecutingAssembly().GetName().Version.ToString(3); } }
+
+        /// <summary>Si hi ha oberta una altra versió (o una altra còpia de l'exe), la tanca per ocupar-ne el lloc.</summary>
+        static bool ReplaceOthers()
+        {
+            bool any = false;
+            try
+            {
+                using (Process me = Process.GetCurrentProcess())
+                    foreach (Process p in Process.GetProcessesByName(me.ProcessName))
+                        using (p)
+                        {
+                            if (p.Id == me.Id || p.SessionId != me.SessionId) continue;
+                            string exe = p.MainModule.FileName;
+                            // El mateix fitxer no es pot haver canviat mentre és obert: és la mateixa versió
+                            if (string.Equals(exe, me.MainModule.FileName, StringComparison.OrdinalIgnoreCase)) continue;
+                            p.Kill(); any |= p.WaitForExit(5000);
+                        }
+            }
+            catch (Exception) { } // sense permís per mirar-lo: es queda com estava
+            return any;
         }
 
         App(bool quiet)
