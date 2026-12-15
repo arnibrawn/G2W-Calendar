@@ -81,6 +81,17 @@ namespace CalendariBarra
         /// <summary>Windows només deixa passar al davant el programa que ha rebut l'última entrada: se n'envia una de buida.</summary>
         public static void ToFront(IntPtr h) { if (!IsWindows) return; mouse_event(0, 0, 0, 0, IntPtr.Zero); SetForegroundWindow(h); }
 
+        [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extra);
+
+        /// <summary>Win + N: el centre de notificacions de Windows 11 (Win + A al Windows 10).</summary>
+        public static void Notifications()
+        {
+            if (!IsWindows) return;
+            byte n = (byte)(Environment.OSVersion.Version.Build >= 22000 ? 0x4E : 0x41);
+            keybd_event(0x5B, 0, 1, IntPtr.Zero); keybd_event(n, 0, 0, IntPtr.Zero);
+            keybd_event(n, 0, 2, IntPtr.Zero); keybd_event(0x5B, 0, 3, IntPtr.Zero);
+        }
+
         public static bool IsWindows { get { return Environment.OSVersion.Platform == PlatformID.Win32NT; } }
 
         public static void DpiAware() { try { if (IsWindows) SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch (Exception) { } }

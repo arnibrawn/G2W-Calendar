@@ -174,10 +174,13 @@ namespace CalendariBarra
             DateTime today = DateTime.Today;
 
             // Capçalera
-            Str(g, Cat.Up(Cat.Day(today)), fTitle, th.Text, new Rectangle(pad, S(12), w - S(40), S(36)), Mid | TextFormatFlags.EndEllipsis);
+            Str(g, Cat.Up(Cat.Day(today)), fTitle, th.Text, new Rectangle(pad, S(12), w - S(76), S(36)), Mid | TextFormatFlags.EndEllipsis);
             var gear = new Rectangle(Width - pad - S(32), S(14), S(32), S(32));
             if (hover == "gear") Fill(g, th.Hover, gear, S(8));
             Gear(g, gear); Put(gear, "gear", delegate { Raise(SettingsWanted); });
+            var bell = new Rectangle(gear.X - S(36), gear.Y, gear.Width, gear.Height);
+            if (hover == "bell") Fill(g, th.Hover, bell, S(8));
+            Bell(g, bell); Put(bell, "bell", delegate { Dismiss(); Win.Notifications(); });
             using (var p = new Pen(th.Line)) g.DrawLine(p, 0, S(56), Width, S(56));
 
             // Mes
@@ -310,6 +313,23 @@ namespace CalendariBarra
             if (o.End <= o.Start) return pre + Cat.Time(o.Start);
             if (day != null && o.Start.Date < day.Value) return o.End < day.Value.AddDays(1) ? "Fins a les " + Cat.Time(o.End) : "Tot el dia";
             return pre + Cat.Time(o.Start) + " – " + Cat.Time(o.End);
+        }
+
+        void Bell(Graphics g, Rectangle r)
+        {
+            float x = r.X + r.Width / 2f, y = r.Y + r.Height / 2f;
+            using (var p = new Pen(th.Soft, 1.5f * k))
+            using (var b = new GraphicsPath())
+            {
+                p.StartCap = p.EndCap = LineCap.Round; p.LineJoin = LineJoin.Round;
+                b.AddLine(x - 7 * k, y + 4 * k, x - 5 * k, y + 1 * k);
+                b.AddLine(x - 5 * k, y + 1 * k, x - 5 * k, y - 2.5f * k);
+                b.AddArc(x - 5 * k, y - 7.5f * k, 10 * k, 10 * k, 180, 180);
+                b.AddLine(x + 5 * k, y + 1 * k, x + 7 * k, y + 4 * k);
+                b.CloseFigure();
+                g.DrawPath(p, b);
+                g.DrawArc(p, x - 2.2f * k, y + 3.8f * k, 4.4f * k, 3.6f * k, 20, 140);
+            }
         }
 
         void Gear(Graphics g, Rectangle r)
