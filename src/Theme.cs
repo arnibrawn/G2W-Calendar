@@ -76,6 +76,11 @@ namespace CalendariBarra
         [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr h, int id);
         [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr h);
 
+        [DllImport("user32.dll")] static extern void mouse_event(uint flags, int x, int y, uint data, IntPtr extra);
+
+        /// <summary>Windows només deixa passar al davant el programa que ha rebut l'última entrada: se n'envia una de buida.</summary>
+        public static void ToFront(IntPtr h) { if (!IsWindows) return; mouse_event(0, 0, 0, 0, IntPtr.Zero); SetForegroundWindow(h); }
+
         public static bool IsWindows { get { return Environment.OSVersion.Platform == PlatformID.Win32NT; } }
 
         public static void DpiAware() { try { if (IsWindows) SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch (Exception) { } }

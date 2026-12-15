@@ -61,7 +61,7 @@ namespace CalendariBarra
             Win.Attr(Handle, 33, 2);  // cantonades arrodonides (Windows 11)
             Win.Attr(Handle, 20, th.Dark ? 1 : 0);
             Color b = Theme.Mix(th.Text, th.Back, .8); Win.Attr(Handle, 34, b.R | b.G << 8 | b.B << 16);
-            Show(); Activate(); if (Win.IsWindows) Win.SetForegroundWindow(Handle);
+            Show(); Activate(); Win.ToFront(Handle);
             Invalidate();
         }
 
@@ -104,12 +104,12 @@ namespace CalendariBarra
             Reload();
         }
 
-        protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); Close2(); }
-        void Close2() { if (Visible) { HiddenAt = DateTime.UtcNow; Hide(); } }
+        protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); Dismiss(); }
+        public void Dismiss() { if (Visible) { HiddenAt = DateTime.UtcNow; Hide(); } }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Close2(); }
+            if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Dismiss(); }
             base.OnFormClosing(e);
         }
 
@@ -117,7 +117,7 @@ namespace CalendariBarra
         {
             switch (key)
             {
-                case Keys.Escape: Close2(); return true;
+                case Keys.Escape: Dismiss(); return true;
                 case Keys.Left: Pick(sel.AddDays(-1)); return true;
                 case Keys.Right: Pick(sel.AddDays(1)); return true;
                 case Keys.Up: Pick(sel.AddDays(-7)); return true;
@@ -256,7 +256,7 @@ namespace CalendariBarra
             int fy = Height - S(48);
             using (var p = new Pen(th.Line)) g.DrawLine(p, 0, fy, Width, fy);
             string gu = store.GoogleUser();
-            Link(g, "Obrir Google Calendar", pad, fy, "lopen", delegate { Win.Open("https://calendar.google.com/calendar/r/day/" + sel.Year + "/" + sel.Month + "/" + sel.Day + gu); Close2(); });
+            Link(g, "Obrir Google Calendar", pad, fy, "lopen", delegate { Win.Open("https://calendar.google.com/calendar/r/day/" + sel.Year + "/" + sel.Month + "/" + sel.Day + gu); Dismiss(); });
             string state = Busy ? "Actualitzant…" : State();
             bool err = !Busy && HasError();
             var sr = new Rectangle(Width / 2, fy, Width / 2 - pad, S(48));
@@ -296,7 +296,7 @@ namespace CalendariBarra
             if (hr.Height > 0) Put(hr, id, delegate
             {
                 Win.Open(string.IsNullOrEmpty(o.Link) ? "https://calendar.google.com/calendar/r/day/" + d.Year + "/" + d.Month + "/" + d.Day + gu : o.Link);
-                Close2();
+                Dismiss();
             });
             return y + h + S(2);
         }
