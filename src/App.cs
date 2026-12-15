@@ -1,0 +1,189 @@
+// Punt d'entrada: icona de la safata, drecera de teclat i actualitzacions periòdiques.
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Reflection;
+using System.Runtime.Versioning;
+using System.Threading;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+[assembly: AssemblyTitle("Calendari a la barra")]
+[assembly: AssemblyProduct("Calendari a la barra")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
+
+namespace CalendariBarra
+{
+    public class App : ApplicationContext
+    {
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "CalendariBarra";
+        readonly Store store = new Store();
+        readonly Flyout fly; readonly NotifyIcon tray; readonly HotKey key;
+        readonly System.Windows.Forms.Timer tick;
+        readonly Icon appIcon;
+        Settings settings; Icon trayIcon; DateTime iconDay, lastTry = DateTime.MinValue;
+        int pending, generation;
+
+        [STAThread]
+        static void Main(string[] args)
+        {
+            bool mine;
+            using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\CalendariBarra.Obrir", out mine))
+            {
+                if (!mine) { signal.Set(); return; } // ja està en marxa: que s'obri
+                Win.DpiAware();
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                var app = new App(Array.IndexOf(args, "--segon-pla") >= 0);
+                RegisteredWaitHandle w = ThreadPool.RegisterWaitForSingleObject(signal, delegate
+                {
+                    try { app.fly.BeginInvoke((Action)app.Show); } catch (InvalidOperationException) { }
+                }, null, -1, false);
+                Application.Run(app);
+                w.Unregister(null);
+            }
+        }
+
+        App(bool quiet)
+        {
+            store.Load();
+            try { appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { appIcon = SystemIcons.Application; }
+            fly = new Flyout(store);
+            IntPtr force = fly.Handle; // cal per poder-hi tornar des d'altres fils
+            fly.SettingsWanted += delegate { OpenSettings(); };
+            fly.RefreshWanted += delegate { Refresh(); };
+
+            var menu = new ContextMenuStrip();
+            menu.Items.Add("Obrir el calendari", null, delegate { Show(); });
+            menu.Items.Add("Actualitzar ara", null, delegate { Refresh(); });
+            menu.Items.Add("Configuració…", null, delegate { OpenSettings(); });
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Tancar", null, delegate { Quit(); });
+            tray = new NotifyIcon { ContextMenuStrip = menu, Text = "Calendari" };
+            DayIcon(); tray.Visible = true;
+            tray.MouseClick += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Toggle(); };
+
+            key = new HotKey(); key.Pressed += delegate { Toggle(); };
+            if (AutoStart) AutoStart = true; // si has mogut l'exe, actualitza el camí
+
+            tick = new System.Windows.Forms.Timer { Interval = 30000 };
+            tick.Tick += delegate
+            {
+                if (iconDay != DateTime.Today) { DayIcon(); if (fly.Visible) fly.Reload(); }
+                if (DateTime.Now - lastTry > TimeSpan.FromMinutes(15) || DateTime.Now < lastTry) Refresh();
+                else if (fly.Visible) fly.Invalidate();
+            };
+            tick.Start();
+            Refresh();
+            if (!quiet) Show();
+        }
+
+        void Toggle()
+        {
+            // En clicar la icona, la finestra ja s'ha amagat sola un instant abans
+            if (fly.Visible) { fly.Hide(); return; }
+            if ((DateTime.UtcNow - fly.HiddenAt).TotalMilliseconds < 250) return;
+            Show();
+        }
+
+        void Show()
+        {
+            fly.Open(Cursor.Position);
+            if (DateTime.Now - lastTry > TimeSpan.FromMinutes(5)) Refresh();
+        }
+
+        void Refresh()
+        {
+            lastTry = DateTime.Now;
+            int gen = ++generation; pending = 0;
+            foreach (Source s in store.Sources) if (s.Url != "") pending++;
+            fly.Busy = pending > 0; fly.Invalidate();
+            foreach (Source src in store.Sources)
+            {
+                if (src.Url == "") continue;
+                Source s = src; string url = s.Url;
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    string err; Calendar c = Store.Fetch(s.Key, url, out err);
+                    try
+                    {
+                        fly.BeginInvoke((Action)delegate
+                        {
+                            if (gen != generation || s.Url != url) return; // resposta d'una petició antiga
+                            s.Error = err;
+                            if (c != null) { s.Cal = c; store.LastOk = DateTime.Now; }
+                            if (--pending == 0) fly.Busy = false;
+                            fly.Reload();
+                        });
+                    }
+                    catch (InvalidOperationException) { }
+                });
+            }
+        }
+
+        void OpenSettings()
+        {
+            if (settings != null) { settings.Activate(); return; }
+            fly.Hide();
+            settings = new Settings(store, key.Ok ? "Drecera per obrir el calendari: Ctrl + Alt + C" : "La drecera Ctrl + Alt + C ja la fa servir un altre programa.", appIcon);
+            settings.Saved += delegate { fly.Reload(); Refresh(); };
+            settings.FormClosed += delegate { settings = null; if (store.Configured) Show(); };
+            settings.Show(); settings.Activate();
+        }
+
+        void DayIcon()
+        {
+            iconDay = DateTime.Today;
+            int n = Math.Max(16, SystemInformation.SmallIconSize.Width * 2); // Windows la redueix i queda nítida
+            using (var bmp = new Bitmap(n, n))
+            {
+                using (Graphics g = Graphics.FromImage(bmp))
+                using (var f = new Font("Segoe UI", n * .56f, FontStyle.Bold, GraphicsUnit.Pixel))
+                using (var fm = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap })
+                using (GraphicsPath p = Win.Round(new RectangleF(0, n * .04f, n, n * .92f), n * .36f))
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                    g.FillPath(Brushes.White, p);
+                    g.DrawString(iconDay.Day.ToString(), f, Brushes.Black, new RectangleF(-n, n * .02f, 3 * n, n), fm);
+                }
+                IntPtr h = bmp.GetHicon();
+                Icon old = trayIcon;
+                trayIcon = (Icon)Icon.FromHandle(h).Clone();
+                tray.Icon = trayIcon;
+                if (Win.IsWindows) Win.DestroyIcon(h);
+                if (old != null) old.Dispose();
+            }
+            tray.Text = Cat.Up(Cat.Day(iconDay));
+        }
+
+        void Quit() { tray.Visible = false; tick.Stop(); key.Dispose(); ExitThread(); }
+
+        public static bool AutoStart
+        {
+            get { try { using (RegistryKey r = Registry.CurrentUser.OpenSubKey(RunKey)) return r != null && r.GetValue(RunName) != null; } catch (Exception) { return false; } }
+            set
+            {
+                try
+                {
+                    using (RegistryKey r = Registry.CurrentUser.CreateSubKey(RunKey))
+                        if (value) r.SetValue(RunName, "\"" + Application.ExecutablePath + "\" --segon-pla"); else r.DeleteValue(RunName, false);
+                }
+                catch (Exception) { }
+            }
+        }
+    }
+
+    /// <summary>Ctrl + Alt + C des de qualsevol lloc.</summary>
+    class HotKey : NativeWindow, IDisposable
+    {
+        public event EventHandler Pressed; public readonly bool Ok;
+        public HotKey()
+        {
+            CreateHandle(new CreateParams { Caption = "CalendariBarra.Drecera" });
+            try { Ok = Win.IsWindows && Win.RegisterHotKey(Handle, 1, 0x4000 | 2 | 1, 0x43); } catch (Exception) { }
+        }
+        protected override void WndProc(ref Message m) { if (m.Msg == 0x312 && Pressed != null) Pressed(this, EventArgs.Empty); base.WndProc(ref m); }
+        public void Dispose() { if (Ok) Win.UnregisterHotKey(Handle, 1); DestroyHandle(); }
+    }
+}

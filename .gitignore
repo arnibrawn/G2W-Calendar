@@ -1,0 +1,7 @@
+CalendariBarra.exe
+proves.exe
+*.zip
+*.user
+.vs/
+bin/
+obj/
