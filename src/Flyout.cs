@@ -26,6 +26,10 @@ namespace CalendariBarra
         readonly Dictionary<DateTime, List<Occ>> days = new Dictionary<DateTime, List<Occ>>();
         List<Occ> next = new List<Occ>();
         class Hit { public Rectangle R; public string Id; public Action Do; }
+        readonly Timer slide = new Timer { Interval = 10 };
+        DateTime slideStart; Rectangle home;
+        /// <summary>On quedarà la finestra quan acabi l'animació.</summary>
+        public Rectangle Home { get { return home; } }
         readonly List<Hit> hits = new List<Hit>();
 
         public Flyout(Store s)
@@ -36,6 +40,14 @@ namespace CalendariBarra
             StartPosition = FormStartPosition.Manual;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             month = First(DateTime.Today);
+            slide.Tick += delegate { Slide(); };
+        }
+
+        void Slide()
+        {
+            double t = Math.Min(1, (DateTime.UtcNow - slideStart).TotalMilliseconds / 160), e = Math.Pow(1 - t, 3);
+            Location = new Point(home.X, home.Y + (int)Math.Round(S(40) * e));
+            if (t >= 1) slide.Stop();
         }
 
         protected override CreateParams CreateParams
@@ -57,12 +69,15 @@ namespace CalendariBarra
             Reload();
             Rectangle wa = sc.WorkingArea; int m = S(12);
             int h = Math.Min(S(MaxH), wa.Height - 2 * m);
-            Bounds = new Rectangle(wa.Right - S(W) - m, wa.Bottom - h - m, S(W), h);
+            home = new Rectangle(wa.Right - S(W) - m, wa.Bottom - h - m, S(W), h);
+            bool move = !Visible && Win.Animations;
+            Bounds = move ? new Rectangle(home.X, home.Y + S(40), home.Width, home.Height) : home;
             Win.Attr(Handle, 33, 2);  // cantonades arrodonides (Windows 11)
             Win.Attr(Handle, 20, th.Dark ? 1 : 0);
             Color b = Theme.Mix(th.Text, th.Back, .8); Win.Attr(Handle, 34, b.R | b.G << 8 | b.B << 16);
-            Show(); Activate(); if (Win.IsWindows) Win.SetForegroundWindow(Handle);
+            Show(); Activate(); Win.ToFront(Handle);
             Invalidate();
+            if (move) { slideStart = DateTime.UtcNow; slide.Start(); }
         }
 
         void Fonts()
@@ -104,12 +119,12 @@ namespace CalendariBarra
             Reload();
         }
 
-        protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); Close2(); }
-        void Close2() { if (Visible) { HiddenAt = DateTime.UtcNow; Hide(); } }
+        protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); Dismiss(); }
+        public void Dismiss() { if (Visible) { HiddenAt = DateTime.UtcNow; slide.Stop(); Hide(); } }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Close2(); }
+            if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Dismiss(); }
             base.OnFormClosing(e);
         }
 
@@ -117,7 +132,7 @@ namespace CalendariBarra
         {
             switch (key)
             {
-                case Keys.Escape: Close2(); return true;
+                case Keys.Escape: Dismiss(); return true;
                 case Keys.Left: Pick(sel.AddDays(-1)); return true;
                 case Keys.Right: Pick(sel.AddDays(1)); return true;
                 case Keys.Up: Pick(sel.AddDays(-7)); return true;
@@ -174,10 +189,13 @@ namespace CalendariBarra
             DateTime today = DateTime.Today;
 
             // Capçalera
-            Str(g, Cat.Up(Cat.Day(today)), fTitle, th.Text, new Rectangle(pad, S(12), w - S(40), S(36)), Mid | TextFormatFlags.EndEllipsis);
+            Str(g, Cat.Up(Cat.Day(today)), fTitle, th.Text, new Rectangle(pad, S(12), w - S(76), S(36)), Mid | TextFormatFlags.EndEllipsis);
             var gear = new Rectangle(Width - pad - S(32), S(14), S(32), S(32));
             if (hover == "gear") Fill(g, th.Hover, gear, S(8));
             Gear(g, gear); Put(gear, "gear", delegate { Raise(SettingsWanted); });
+            var bell = new Rectangle(gear.X - S(36), gear.Y, gear.Width, gear.Height);
+            if (hover == "bell") Fill(g, th.Hover, bell, S(8));
+            Bell(g, bell); Put(bell, "bell", delegate { Dismiss(); Win.Notifications(); });
             using (var p = new Pen(th.Line)) g.DrawLine(p, 0, S(56), Width, S(56));
 
             // Mes
@@ -256,7 +274,7 @@ namespace CalendariBarra
             int fy = Height - S(48);
             using (var p = new Pen(th.Line)) g.DrawLine(p, 0, fy, Width, fy);
             string gu = store.GoogleUser();
-            Link(g, "Obrir Google Calendar", pad, fy, "lopen", delegate { Win.Open("https://calendar.google.com/calendar/r/day/" + sel.Year + "/" + sel.Month + "/" + sel.Day + gu); Close2(); });
+            Link(g, "Obrir Google Calendar", pad, fy, "lopen", delegate { Win.Open("https://calendar.google.com/calendar/r/day/" + sel.Year + "/" + sel.Month + "/" + sel.Day + gu); Dismiss(); });
             string state = Busy ? "Actualitzant…" : State();
             bool err = !Busy && HasError();
             var sr = new Rectangle(Width / 2, fy, Width / 2 - pad, S(48));
@@ -296,7 +314,7 @@ namespace CalendariBarra
             if (hr.Height > 0) Put(hr, id, delegate
             {
                 Win.Open(string.IsNullOrEmpty(o.Link) ? "https://calendar.google.com/calendar/r/day/" + d.Year + "/" + d.Month + "/" + d.Day + gu : o.Link);
-                Close2();
+                Dismiss();
             });
             return y + h + S(2);
         }
@@ -310,6 +328,23 @@ namespace CalendariBarra
             if (o.End <= o.Start) return pre + Cat.Time(o.Start);
             if (day != null && o.Start.Date < day.Value) return o.End < day.Value.AddDays(1) ? "Fins a les " + Cat.Time(o.End) : "Tot el dia";
             return pre + Cat.Time(o.Start) + " – " + Cat.Time(o.End);
+        }
+
+        void Bell(Graphics g, Rectangle r)
+        {
+            float x = r.X + r.Width / 2f, y = r.Y + r.Height / 2f;
+            using (var p = new Pen(th.Soft, 1.5f * k))
+            using (var b = new GraphicsPath())
+            {
+                p.StartCap = p.EndCap = LineCap.Round; p.LineJoin = LineJoin.Round;
+                b.AddLine(x - 7 * k, y + 4 * k, x - 5 * k, y + 1 * k);
+                b.AddLine(x - 5 * k, y + 1 * k, x - 5 * k, y - 2.5f * k);
+                b.AddArc(x - 5 * k, y - 7.5f * k, 10 * k, 10 * k, 180, 180);
+                b.AddLine(x + 5 * k, y + 1 * k, x + 7 * k, y + 4 * k);
+                b.CloseFigure();
+                g.DrawPath(p, b);
+                g.DrawArc(p, x - 2.2f * k, y + 3.8f * k, 4.4f * k, 3.6f * k, 20, 140);
+            }
         }
 
         void Gear(Graphics g, Rectangle r)

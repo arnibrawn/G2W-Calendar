@@ -1,5 +1,6 @@
 using System;using System.Collections.Generic;using System.Linq;using CalendariBarra;
-class T{static int bad=0;
+class Proves{static int bad=0;
+static void N(string name,string now,bool exp){if(ClockHook.IsClockName(name,DateTime.Parse(now))!=exp){bad++;Console.WriteLine("FAIL rellotge "+name);}else Console.WriteLine("ok rellotge "+name);}
 static string W(string body){return "BEGIN:VCALENDAR\r\nX-WR-CALNAME:prova\r\n"+body.Replace("\n","\r\n")+"\r\nEND:VCALENDAR\r\n";}
 static void C(string n,string body,string from,string to,string exp){
  var o=Calendar.Parse(W(body)).Between(DateTime.Parse(from),DateTime.Parse(to)).OrderBy(x=>x.Start).Select(x=>x.AllDay?x.Start.ToString("MMdd")+"+"+(x.End-x.Start).Days:x.Start.ToString("MMdd HHmm"));
@@ -29,4 +30,6 @@ static void Main(){
  C("diari antic",E("DTSTART;"+M+"20100101T080000\nRRULE:FREQ=DAILY"),"2026-12-15","2026-12-17","1215 0800,1216 0800");
  C("linia trencada",E("DTSTART:20261215T100000Z\nEXDATE:xx"),"2026-12-15","2026-12-16","1215 1100");
  try{Calendar.Parse("<html>login</html>");bad++;Console.WriteLine("FAIL html");}catch(FormatException){Console.WriteLine("ok html");}
+ N("Reloj 18:05:13 \u200e15/\u200e12/\u200e2026","2026-12-15 18:05",true);N("Clock 6:05 PM 12/15/2026","2026-12-15 18:05",true);N("12:30 a. m.","2026-12-15 00:30",true);
+ N("Rellotge 9.04","2026-12-15 09:05",true);N("Batería: 87 %, quedan 2:30","2026-12-15 18:05",false);N("Red IRTA Acceso a Internet","2026-12-15 18:05",false);N("Mostrar iconos ocultos","2026-12-15 18:05",false);N(null,"2026-12-15 18:05",false);
  Console.WriteLine(bad==0?"TOT OK":"ERRORS "+bad);}}

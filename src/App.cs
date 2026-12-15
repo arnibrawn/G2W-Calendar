@@ -1,5 +1,6 @@
 // Punt d'entrada: icona de la safata, drecera de teclat i actualitzacions periòdiques.
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Reflection;
@@ -10,16 +11,17 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Calendari a la barra")]
 [assembly: AssemblyProduct("Calendari a la barra")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 
 namespace CalendariBarra
 {
     public class App : ApplicationContext
     {
+        const string OwnKey = @"Software\CalendariBarra";
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "CalendariBarra";
         readonly Store store = new Store();
-        readonly Flyout fly; readonly NotifyIcon tray; readonly HotKey key;
+        readonly Flyout fly; readonly NotifyIcon tray; readonly HotKey key; readonly ClockHook clock;
         readonly System.Windows.Forms.Timer tick;
         readonly Icon appIcon;
         Settings settings; Icon trayIcon; DateTime iconDay, lastTry = DateTime.MinValue;
@@ -28,10 +30,10 @@ namespace CalendariBarra
         [STAThread]
         static void Main(string[] args)
         {
-            bool mine;
+            bool mine, replaced = ReplaceOthers();
             using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\CalendariBarra.Obrir", out mine))
             {
-                if (!mine) { signal.Set(); return; } // ja està en marxa: que s'obri
+                if (!mine && !replaced) { signal.Set(); return; } // ja està en marxa: que s'obri
                 Win.DpiAware();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
@@ -43,6 +45,29 @@ namespace CalendariBarra
                 Application.Run(app);
                 w.Unregister(null);
             }
+        }
+
+        public static string Version { get { return Assembly.GetExecutingAssembly().GetName().Version.ToString(3); } }
+
+        /// <summary>Si hi ha oberta una altra versió (o una altra còpia de l'exe), la tanca per ocupar-ne el lloc.</summary>
+        static bool ReplaceOthers()
+        {
+            bool any = false;
+            try
+            {
+                using (Process me = Process.GetCurrentProcess())
+                    foreach (Process p in Process.GetProcessesByName(me.ProcessName))
+                        using (p)
+                        {
+                            if (p.Id == me.Id || p.SessionId != me.SessionId) continue;
+                            string exe = p.MainModule.FileName;
+                            // El mateix fitxer no es pot haver canviat mentre és obert: és la mateixa versió
+                            if (string.Equals(exe, me.MainModule.FileName, StringComparison.OrdinalIgnoreCase)) continue;
+                            p.Kill(); any |= p.WaitForExit(5000);
+                        }
+            }
+            catch (Exception) { } // sense permís per mirar-lo: es queda com estava
+            return any;
         }
 
         App(bool quiet)
@@ -67,6 +92,13 @@ namespace CalendariBarra
             key = new HotKey(); key.Pressed += delegate { Toggle(); };
             if (AutoStart) AutoStart = true; // si has mogut l'exe, actualitza el camí
 
+            clock = new ClockHook { Enabled = OnClock };
+            clock.Clicked += delegate(Point p) { Post(delegate { if (fly.Visible) fly.Dismiss(); else Show(p); }); };
+            clock.Outside += delegate { Post(delegate { fly.Dismiss(); }); };
+            fly.VisibleChanged += delegate { clock.Watch(fly.Visible ? fly.Home : (Rectangle?)null); };
+            SystemEvents.DisplaySettingsChanged += Moved;
+            SystemEvents.PowerModeChanged += Resumed;
+
             tick = new System.Windows.Forms.Timer { Interval = 30000 };
             tick.Tick += delegate
             {
@@ -82,14 +114,19 @@ namespace CalendariBarra
         void Toggle()
         {
             // En clicar la icona, la finestra ja s'ha amagat sola un instant abans
-            if (fly.Visible) { fly.Hide(); return; }
-            if ((DateTime.UtcNow - fly.HiddenAt).TotalMilliseconds < 250) return;
+            if (fly.Visible) { fly.Dismiss(); return; }
+            if ((DateTime.UtcNow - fly.HiddenAt).TotalMilliseconds < 400) return;
             Show();
         }
 
-        void Show()
+        void Post(Action a) { try { fly.BeginInvoke(a); } catch (InvalidOperationException) { } }
+        void Moved(object s, EventArgs e) { clock.Rescan(); }
+        void Resumed(object s, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume) { clock.Rescan(); lastTry = DateTime.MinValue; } }
+
+        void Show() { Show(Cursor.Position); }
+        void Show(Point near)
         {
-            fly.Open(Cursor.Position);
+            fly.Open(near);
             if (DateTime.Now - lastTry > TimeSpan.FromMinutes(5)) Refresh();
         }
 
@@ -125,9 +162,9 @@ namespace CalendariBarra
         void OpenSettings()
         {
             if (settings != null) { settings.Activate(); return; }
-            fly.Hide();
-            settings = new Settings(store, key.Ok ? "Drecera per obrir el calendari: Ctrl + Alt + C" : "La drecera Ctrl + Alt + C ja la fa servir un altre programa.", appIcon);
-            settings.Saved += delegate { fly.Reload(); Refresh(); };
+            fly.Dismiss();
+            settings = new Settings(store, key.Ok ? "Drecera per obrir el calendari: Ctrl + Alt + C" : "La drecera Ctrl + Alt + C ja la fa servir un altre programa.", clock.Enabled && clock.Found == 1 ? " (posició aproximada)" : "", appIcon);
+            settings.Saved += delegate { clock.Enabled = OnClock; clock.Rescan(); fly.Reload(); Refresh(); };
             settings.FormClosed += delegate { settings = null; if (store.Configured) Show(); };
             settings.Show(); settings.Activate();
         }
@@ -157,7 +194,14 @@ namespace CalendariBarra
             tray.Text = Cat.Up(Cat.Day(iconDay));
         }
 
-        void Quit() { tray.Visible = false; tick.Stop(); key.Dispose(); ExitThread(); }
+        void Quit() { tray.Visible = false; tick.Stop(); key.Dispose(); clock.Dispose(); SystemEvents.DisplaySettingsChanged -= Moved; SystemEvents.PowerModeChanged -= Resumed; ExitThread(); }
+
+        /// <summary>Clicar l'hora obre aquest calendari en lloc del de Windows.</summary>
+        public static bool OnClock
+        {
+            get { try { using (RegistryKey r = Registry.CurrentUser.OpenSubKey(OwnKey)) return r == null || !Equals(r.GetValue("ClicRellotge"), 0); } catch (Exception) { return true; } }
+            set { try { using (RegistryKey r = Registry.CurrentUser.CreateSubKey(OwnKey)) r.SetValue("ClicRellotge", value ? 1 : 0); } catch (Exception) { } }
+        }
 
         public static bool AutoStart
         {
