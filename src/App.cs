@@ -69,9 +69,9 @@ namespace CalendariBarra
             if (AutoStart) AutoStart = true; // si has mogut l'exe, actualitza el camí
 
             clock = new ClockHook { Enabled = OnClock };
-            clock.Clicked += delegate(Point p) { Post(delegate { if (fly.Visible) fly.Hide(); else Show(p); }); };
+            clock.Clicked += delegate(Point p) { Post(delegate { if (fly.Visible) fly.Dismiss(); else Show(p); }); };
             clock.Outside += delegate { Post(delegate { fly.Dismiss(); }); };
-            fly.VisibleChanged += delegate { clock.Watch(fly.Visible ? fly.Bounds : (Rectangle?)null); };
+            fly.VisibleChanged += delegate { clock.Watch(fly.Visible ? fly.Home : (Rectangle?)null); };
             SystemEvents.DisplaySettingsChanged += Moved;
             SystemEvents.PowerModeChanged += Resumed;
 
@@ -90,7 +90,7 @@ namespace CalendariBarra
         void Toggle()
         {
             // En clicar la icona, la finestra ja s'ha amagat sola un instant abans
-            if (fly.Visible) { fly.Hide(); return; }
+            if (fly.Visible) { fly.Dismiss(); return; }
             if ((DateTime.UtcNow - fly.HiddenAt).TotalMilliseconds < 400) return;
             Show();
         }
@@ -138,7 +138,7 @@ namespace CalendariBarra
         void OpenSettings()
         {
             if (settings != null) { settings.Activate(); return; }
-            fly.Hide();
+            fly.Dismiss();
             settings = new Settings(store, key.Ok ? "Drecera per obrir el calendari: Ctrl + Alt + C" : "La drecera Ctrl + Alt + C ja la fa servir un altre programa.", clock.Enabled && clock.Found == 1 ? " (posició aproximada)" : "", appIcon);
             settings.Saved += delegate { clock.Enabled = OnClock; clock.Rescan(); fly.Reload(); Refresh(); };
             settings.FormClosed += delegate { settings = null; if (store.Configured) Show(); };

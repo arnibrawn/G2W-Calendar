@@ -26,6 +26,10 @@ namespace CalendariBarra
         readonly Dictionary<DateTime, List<Occ>> days = new Dictionary<DateTime, List<Occ>>();
         List<Occ> next = new List<Occ>();
         class Hit { public Rectangle R; public string Id; public Action Do; }
+        readonly Timer slide = new Timer { Interval = 10 };
+        DateTime slideStart; Rectangle home;
+        /// <summary>On quedarà la finestra quan acabi l'animació.</summary>
+        public Rectangle Home { get { return home; } }
         readonly List<Hit> hits = new List<Hit>();
 
         public Flyout(Store s)
@@ -36,6 +40,14 @@ namespace CalendariBarra
             StartPosition = FormStartPosition.Manual;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             month = First(DateTime.Today);
+            slide.Tick += delegate { Slide(); };
+        }
+
+        void Slide()
+        {
+            double t = Math.Min(1, (DateTime.UtcNow - slideStart).TotalMilliseconds / 160), e = Math.Pow(1 - t, 3);
+            Location = new Point(home.X, home.Y + (int)Math.Round(S(40) * e));
+            if (t >= 1) slide.Stop();
         }
 
         protected override CreateParams CreateParams
@@ -57,12 +69,15 @@ namespace CalendariBarra
             Reload();
             Rectangle wa = sc.WorkingArea; int m = S(12);
             int h = Math.Min(S(MaxH), wa.Height - 2 * m);
-            Bounds = new Rectangle(wa.Right - S(W) - m, wa.Bottom - h - m, S(W), h);
+            home = new Rectangle(wa.Right - S(W) - m, wa.Bottom - h - m, S(W), h);
+            bool move = !Visible && Win.Animations;
+            Bounds = move ? new Rectangle(home.X, home.Y + S(40), home.Width, home.Height) : home;
             Win.Attr(Handle, 33, 2);  // cantonades arrodonides (Windows 11)
             Win.Attr(Handle, 20, th.Dark ? 1 : 0);
             Color b = Theme.Mix(th.Text, th.Back, .8); Win.Attr(Handle, 34, b.R | b.G << 8 | b.B << 16);
             Show(); Activate(); Win.ToFront(Handle);
             Invalidate();
+            if (move) { slideStart = DateTime.UtcNow; slide.Start(); }
         }
 
         void Fonts()
@@ -105,7 +120,7 @@ namespace CalendariBarra
         }
 
         protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); Dismiss(); }
-        public void Dismiss() { if (Visible) { HiddenAt = DateTime.UtcNow; Hide(); } }
+        public void Dismiss() { if (Visible) { HiddenAt = DateTime.UtcNow; slide.Stop(); Hide(); } }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {

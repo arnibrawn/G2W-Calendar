@@ -92,6 +92,10 @@ namespace CalendariBarra
             keybd_event(n, 0, 2, IntPtr.Zero); keybd_event(0x5B, 0, 3, IntPtr.Zero);
         }
 
+        [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint action, uint p, ref int v, uint flags);
+        /// <summary>Respecta l'opció d'accessibilitat "Efectes d'animació" de Windows.</summary>
+        public static bool Animations { get { int v = 1; try { if (IsWindows) SystemParametersInfo(0x1042, 0, ref v, 0); } catch (Exception) { } return v != 0; } }
+
         public static bool IsWindows { get { return Environment.OSVersion.Platform == PlatformID.Win32NT; } }
 
         public static void DpiAware() { try { if (IsWindows) SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch (Exception) { } }
