@@ -159,6 +159,17 @@ namespace CalendariBarra
         static SaveResult R(Outcome o, Dictionary<string, object> item, string msg) { return new SaveResult { Outcome = o, Item = item, Message = msg }; }
 
         const string Retry = " Torna a desar: no es duplicarà.";
+        const string StillUnsure = " Encara no se sap si l'intent anterior l'ha creat: comprova-ho al calendari o torna a desar, que no es duplicarà.";
+
+        /// <summary>
+        /// Aquest intent no ha creat res. Però si n'hi ha un d'anterior sense resoldre, potser aquell sí:
+        /// llavors no es pot dir que no s'ha creat, i es conserva l'id.
+        /// </summary>
+        SaveResult NotNow(string why, string notCreated)
+        {
+            if (unsure != null) return R(Outcome.Unsure, why + StillUnsure);
+            return R(Outcome.Failed, why + notCreated);
+        }
         const string EarlierMsg = "Aquest esdeveniment ja s'havia creat amb les dades d'abans, i els canvis no s'han desat. Si vols crear-ne un altre amb les dades d'ara, torna a desar.";
 
         /// <summary>Es crida des d'un fil secundari, un sol cop a la vegada.</summary>
@@ -181,7 +192,7 @@ namespace CalendariBarra
                         if (old != null) { Id = NewId(); body = d.Body(Id, tz); } // creat i esborrat: l'id ja no es pot fer servir
                         unsure = null;
                     }
-                    else return R(Outcome.Failed, "No s'ha pogut comprovar si l'esdeveniment ja s'havia creat (" + g.Status + "). Torna-ho a provar.");
+                    else return NotNow("No s'ha pogut comprovar si l'esdeveniment ja s'havia creat (" + g.Status + ").", ""); // unsure es queda: segueix sense resoldre
                 }
 
                 HttpReply r = acc.Call(http, "POST", InsertUrl, body, ref sent);
@@ -202,12 +213,15 @@ namespace CalendariBarra
                     unsure = body;
                     return R(Outcome.Unsure, "Google ha respost amb un error (" + r.Status + ") i no se sap si s'ha creat." + Retry);
                 }
-                return R(Outcome.Failed, Refused(r.Status)); // 400, 403, 404, 429…: no s'ha creat
+                return NotNow(Refused(r.Status), " No s'ha creat l'esdeveniment."); // 400, 403, 404, 429…: aquest intent no l'ha creat
             }
-            catch (GoogleAuthException) { return R(Outcome.Reconnect, G.Reconnect + ". El que has escrit es conserva."); }
+            catch (GoogleAuthException)
+            {
+                return R(Outcome.Reconnect, G.Reconnect + ". El que has escrit es conserva." + (unsure != null ? StillUnsure : ""));
+            }
             catch (Exception)
             {
-                if (!sent) return R(Outcome.Failed, "No hi ha connexió amb Google. No s'ha creat l'esdeveniment.");
+                if (!sent) return NotNow("No hi ha connexió amb Google.", " No s'ha creat l'esdeveniment.");
                 unsure = body;
                 return R(Outcome.Unsure, "S'ha perdut la connexió i no se sap si s'ha creat." + Retry);
             }
@@ -241,9 +255,9 @@ namespace CalendariBarra
 
         static string Refused(int status)
         {
-            if (status == 400) return "Google no ha acceptat l'esdeveniment (400). No s'ha creat.";
-            if (status == 403 || status == 429) return "Google no deixa crear l'esdeveniment ara mateix (" + status + "). Torna-ho a provar d'aquí a una estona.";
-            return "Google ha respost amb un error (" + status + "). No s'ha creat l'esdeveniment.";
+            if (status == 400) return "Google no ha acceptat l'esdeveniment (400).";
+            if (status == 403 || status == 429) return "Google no deixa crear esdeveniments ara mateix (" + status + "). Torna-ho a provar d'aquí a una estona.";
+            return "Google ha respost amb un error (" + status + ").";
         }
 
         static Dictionary<string, object> Parse(string body)

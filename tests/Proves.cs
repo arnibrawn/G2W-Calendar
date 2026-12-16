@@ -493,6 +493,57 @@ static void Creating(){
   f=new Fake(); f.Do=(m,u,body)=>R(200,Echo(body)); cr=new EventCreator();
   r=cr.Save((m,u,fo,be)=>{if(u==G.TokenUrl)throw new IOException(G.Offline);return f.Send(m,u,fo,be);},acc,ev,Mad);
   T("sense connexio abans d'enviar",r.Outcome==Outcome.Failed&&f.Log.Count==0&&!cr.Pending&&!acc.NeedsReconnect,true);
+  // Un tall i després un altre error: mentre no se sap si el primer l'ha creat, no es pot dir que no s'ha creat
+  Func<SaveResult,bool> stillUnsure=x=>x.Outcome==Outcome.Unsure&&x.Message.Contains("no se sap")&&x.Message.Contains("no es duplicarà")&&!x.Message.Contains("No s'ha creat");
+  f=new Fake(); n=0; f.Do=(m,u,body)=>{n++; if(n==1)throw new IOException(G.Offline); return R(429,"{}");}; cr=new EventCreator(); acc=Acc(tmp); id=cr.Id;
+  cr.Save(f.Send,acc,ev,Mad); r=cr.Save(f.Send,acc,ev,Mad);
+  T("tall i despres 429: encara no se sap",stillUnsure(r)&&cr.Id==id&&cr.Pending,true);
+  f.Do=(m,u,body)=>R(403,"{\"error\":{\"errors\":[{\"reason\":\"rateLimitExceeded\"}]}}"); r=cr.Save(f.Send,acc,ev,Mad);
+  T("tall i despres 403: encara no se sap",stillUnsure(r)&&cr.Id==id,true);
+  f.Do=(m,u,body)=>R(400,"{}"); r=cr.Save(f.Send,acc,ev,Mad);
+  T("tall i despres 400: encara no se sap",stillUnsure(r)&&cr.Id==id,true);
+  f.Do=(m,u,body)=>R(200,Echo(body)); r=cr.Save(f.Send,acc,ev,Mad);
+  T("tall, 429 i despres exit amb el mateix id",r.Outcome==Outcome.Created&&Json.Str(r.Item,"id")==id&&!cr.Pending,true);
+  // Tall i després sense connexió abans d'enviar (renovant el token)
+  f=new Fake(); f.Do=(m,u,body)=>{throw new IOException(G.Offline);}; cr=new EventCreator(); id=cr.Id;
+  cr.Save(f.Send,Acc(tmp),ev,Mad);
+  var accOff=new GoogleAccount(tmp); accOff.Load(); int posts=f.Bodies.Count;
+  r=cr.Save((m,u,fo,be)=>{if(u==G.TokenUrl)throw new IOException(G.Offline);return f.Send(m,u,fo,be);},accOff,ev,Mad);
+  T("tall i despres sense connexio: encara no se sap",stillUnsure(r)&&cr.Id==id&&cr.Pending&&f.Bodies.Count==posts,true);
+  // Tall i després error a la comprovació (amb dades canviades)
+  f=new Fake(); n=0; f.Do=(m,u,body)=>{ if(m=="GET")return R(500,""); n++; throw new IOException(G.Offline); }; cr=new EventCreator(); acc=Acc(tmp); id=cr.Id;
+  cr.Save(f.Send,acc,ev,Mad); r=cr.Save(f.Send,acc,ev2,Mad);
+  T("tall i despres error a la comprovacio: encara no se sap",stillUnsure(r)&&cr.Id==id&&cr.Pending&&f.Bodies.Count==1,true);
+  f.Do=(m,u,body)=>{ if(m=="GET")throw new IOException(G.Offline); throw new IOException(G.Offline); }; r=cr.Save(f.Send,acc,ev2,Mad);
+  T("tall i despres comprovacio sense connexio: encara no se sap",stillUnsure(r)&&cr.Id==id&&f.Bodies.Count==1,true);
+  f.Do=(m,u,body)=>m=="GET"?R(404,"{}"):R(200,Echo(body)); r=cr.Save(f.Send,acc,ev2,Mad);
+  T("comprovacio que resol: el crea amb el mateix id",r.Outcome==Outcome.Created&&Json.Str(r.Item,"id")==id&&Json.Str(r.Item,"summary")=="Títol canviat",true);
+  // Tall i després cal tornar a connectar
+  f=new Fake(); n=0; f.Do=(m,u,body)=>{n++; if(n==1)throw new IOException(G.Offline); return R(401,"{}");}; cr=new EventCreator(); acc=Acc(tmp); id=cr.Id;
+  cr.Save(f.Send,acc,ev,Mad); r=cr.Save(f.Send,acc,ev,Mad);
+  T("tall i despres reconnectar: ho diu i conserva l'id",r.Outcome==Outcome.Reconnect&&r.Message.Contains("no se sap")&&cr.Id==id&&cr.Pending,true);
+  // Tall i després èxit
+  f=new Fake(); n=0; f.Do=(m,u,body)=>{n++; if(n==1)throw new IOException(G.Offline); return R(200,Echo(body));}; cr=new EventCreator(); acc=Acc(tmp); id=cr.Id;
+  r=cr.Save(f.Send,acc,ev,Mad); T("tall: no se sap",r.Outcome==Outcome.Unsure,true);
+  r=cr.Save(f.Send,acc,ev,Mad);
+  T("tall i despres exit",r.Outcome==Outcome.Created&&Json.Str(r.Item,"id")==id&&f.Bodies.Count==2&&f.Bodies[0]==f.Bodies[1]&&!cr.Pending,true);
+  // Sense intent dubtós, un error segueix dient que no s'ha creat
+  f=new Fake(); f.Do=(m,u,body)=>R(429,""); r=new EventCreator().Save(f.Send,Acc(tmp),ev,Mad);
+  T("429 sense tall abans: no s'ha creat",r.Outcome==Outcome.Failed&&r.Message.Contains("No s'ha creat"),true);
+  // La finestra: en tancar-la amb un intent dubtós ho avisa
+  using(var nf=new NewEventForm(new Store(),new DateTime(2026,12,20),new DateTime(2026,12,16,10,20,0),System.Drawing.SystemIcons.Application,a=>a(),1f,new System.Drawing.Rectangle(0,0,1920,1032))){
+   IntPtr hh=nf.Handle;
+   T("tancar sense canvis no pregunta",nf.CloseQuestion()==null,true);
+   f=new Fake(); f.Do=(m,u,body)=>{throw new IOException(G.Offline);};
+   r=nf.SaveWith(f.Send,Acc(tmp));
+   string q=nf.CloseQuestion();
+   T("tancar amb un intent dubtos avisa",r.Outcome==Outcome.Unsure&&q!=null&&q.Contains("potser ja s'ha creat")&&q.Contains("Comprova-ho al calendari"),true);
+   bool refreshed=false; string asked=null; nf.RefreshWanted+=delegate{refreshed=true;};
+   nf.Confirm=x=>{asked=x;return false;}; nf.Close();
+   T("si no la tanca, no actualitza",asked==q&&!refreshed&&!nf.IsDisposed,true);
+   nf.Confirm=x=>true; nf.Close();
+   T("en tancar-la, actualitza Google",refreshed,true);
+  }
   // Només GET i POST, només a Google
   var all=new List<string>(); f=new Fake(); f.Do=(m,u,body)=>{all.Add(m+" "+u);return m=="GET"?R(404,"{}"):R(409,"{}");};
   new EventCreator().Save(f.Send,Acc(tmp),ev,Mad);
