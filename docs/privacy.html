@@ -45,7 +45,7 @@
   </ul>
   <p>The app uses this permission only to:</p>
   <ul>
-    <li>show the events of your calendars in the app, and</li>
+    <li>show the events of your primary Google calendar in the app, and</li>
     <li>create, edit or delete an event when you ask it to. It never changes your events on its own.</li>
   </ul>
   <p>The app does not ask for your contacts, your email or any other Google data.</p>
@@ -57,10 +57,10 @@
   <p>The app saves the following on your computer, encrypted with your Windows user account using Windows DPAPI (Data Protection API):</p>
   <ul>
     <li>the calendar links you enter,</li>
-    <li>the Google permission (OAuth tokens), if you connect your Google account, and</li>
+    <li>if you connect your Google account: the client ID and secret from the OAuth client file you choose, the Google permission (the refresh token) and the account name, and</li>
     <li>a local copy of your calendars, so the app can show them when you are offline.</li>
   </ul>
-  <p>These files are stored in <code>%LOCALAPPDATA%\CalendariBarra</code> (<code>%LOCALAPPDATA%\CalendariBarra-prova</code> for test versions). Only your Windows user account on that computer can decrypt them. The app's preferences, such as whether it opens when you click the clock, are stored in the Windows registry under <code>HKEY_CURRENT_USER\Software\CalendariBarra</code> and contain no calendar data.</p>
+  <p>The short-lived access token is only kept in memory. These files are stored in <code>%LOCALAPPDATA%\CalendariBarra</code> (<code>%LOCALAPPDATA%\CalendariBarra-prova</code> for test versions). Only your Windows user account on that computer can decrypt them. The app's preferences, such as whether it opens when you click the clock, are stored in the Windows registry under <code>HKEY_CURRENT_USER\Software\CalendariBarra</code> and contain no calendar data.</p>
 
   <h2>What the app never does</h2>
   <ul>
@@ -72,9 +72,9 @@
 
   <h2>How to disconnect the app and delete your data</h2>
   <ol>
-    <li><strong>Disconnect the app:</strong> open the app's settings, disconnect your Google account and remove your calendar links.</li>
+    <li><strong>Disconnect the app:</strong> open the app's settings, disconnect your Google account and remove your calendar links. Disconnecting deletes the saved permission and the local copy of your Google calendar, and the installed version also revokes the permission at Google. Test versions don't revoke it, because that would also disconnect the installed version.</li>
     <li><strong>Delete the local data:</strong> close the app and delete the folder <code>%LOCALAPPDATA%\CalendariBarra</code> (and <code>%LOCALAPPDATA%\CalendariBarra-prova</code>, if it exists). You can paste the path into the File Explorer address bar.</li>
-    <li><strong>Revoke the Google permission:</strong> go to <a href="https://myaccount.google.com/connections">https://myaccount.google.com/connections</a>, choose G2W Calendar and remove its access.</li>
+    <li><strong>Revoke the Google permission:</strong> go to <a href="https://myaccount.google.com/connections">https://myaccount.google.com/connections</a>, choose the app (it has the name you gave your OAuth client in Google Cloud) and remove its access.</li>
   </ol>
 
   <h2>Google API Services User Data Policy</h2>
