@@ -4,7 +4,7 @@
 
 *Formerly G2W Calendar.* Website: [arnibrawn.github.io/TaskbarCal](https://arnibrawn.github.io/TaskbarCal/) · Code: [github.com/arnibrawn/TaskbarCal](https://github.com/arnibrawn/TaskbarCal)
 
-![Screenshot with sample data](docs/captura.png)
+<img src="docs/captura.png" width="360" alt="TaskbarCal in dark mode: the month of December 2026 with dots on busy days, the + button to create an event at the top, and the agenda for today with made-up events and Moodle assignments">
 
 Windows 11 shows the month when you click the clock, but not your events. With this app, the same click opens the month with your busy days marked and, below it, your agenda.
 
