@@ -15,6 +15,9 @@ namespace CalendariBarra
         public bool IsGoogle { get { return Key == "google"; } }
     }
 
+    /// <summary>Un error de xarxa amb un text per a l'usuari, que no porta mai l'enllaç ni cap dada.</summary>
+    public class UserIOException : IOException { public UserIOException(string m) : base(m) { } }
+
     public class Store
     {
         public static string Folder = Install.DataFolder(Install.Local, Install.Test);
@@ -131,24 +134,55 @@ namespace CalendariBarra
             return url;
         }
 
-        /// <summary>Baixa un calendari. Llança una excepció amb un text que l'usuari pot entendre.</summary>
+        /// <summary>Com a molt, tantes redireccions seguides.</summary>
+        public const int MaxRedirects = 5;
+        /// <summary>Mida màxima d'un calendari, un cop descomprimit.</summary>
+        public const int MaxBytes = 20 * 1024 * 1024;
+        public const string TooBig = "El calendari és massa gran (més de 20 MB)";
+
+        /// <summary>Només https; http només cap a aquest mateix ordinador (i no s'hi pot arribar redirigit des de fora).</summary>
+        static bool Allowed(Uri u, Uri from)
+        {
+            if (u.Scheme == Uri.UriSchemeHttps) return true;
+            return u.Scheme == Uri.UriSchemeHttp && u.IsLoopback && (from == null || from.IsLoopback);
+        }
+
+        /// <summary>
+        /// Baixa un calendari. Llança una excepció amb un text que l'usuari pot entendre, que mai no porta l'enllaç.
+        /// Les redireccions se segueixen a mà: com a molt MaxRedirects, i només cap a https.
+        /// </summary>
         public static string Download(string url)
         {
             Uri u;
-            if (!Uri.TryCreate(url, UriKind.Absolute, out u) || !(u.Scheme == "https" || (u.Scheme == "http" && u.IsLoopback)))
+            if (!Uri.TryCreate(url, UriKind.Absolute, out u) || !Allowed(u, null))
                 throw new FormatException("L'enllaç ha de començar per https://");
             if (u.Host == "calendar.google.com" && u.AbsolutePath.IndexOf("/ical/", StringComparison.Ordinal) < 0)
                 throw new FormatException("Aquest enllaç no és el d'iCal: ha d'acabar en .ics");
             try
             {
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                var rq = (HttpWebRequest)WebRequest.Create(u);
-                rq.Timeout = 25000; rq.ReadWriteTimeout = 25000;
-                rq.UserAgent = "CalendariBarra/1.0";
-                rq.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
-                rq.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
-                using (WebResponse rs = rq.GetResponse())
-                using (var r = new StreamReader(rs.GetResponseStream(), Encoding.UTF8)) return r.ReadToEnd();
+                for (int hops = 0; ; hops++)
+                {
+                    var rq = (HttpWebRequest)WebRequest.Create(u);
+                    rq.Timeout = 25000; rq.ReadWriteTimeout = 25000;
+                    rq.UserAgent = "CalendariBarra/1.0"; rq.AllowAutoRedirect = false;
+                    rq.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+                    rq.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
+                    using (var rs = (HttpWebResponse)rq.GetResponse())
+                    {
+                        int code = (int)rs.StatusCode;
+                        if (code < 300 || code > 399) return ReadLimited(rs.GetResponseStream(), MaxBytes, TooBig);
+                        if (code != 301 && code != 302 && code != 303 && code != 307 && code != 308)
+                            throw new UserIOException("El servidor ha respost amb un error (" + code + ")");
+                        Uri next;
+                        string loc = rs.Headers[HttpResponseHeader.Location];
+                        if (string.IsNullOrEmpty(loc) || !Uri.TryCreate(u, loc, out next))
+                            throw new UserIOException("El servidor ha redirigit l'enllaç a una adreça que no és vàlida");
+                        if (!Allowed(next, u)) throw new UserIOException("El servidor ha redirigit l'enllaç a una adreça que no és https");
+                        if (hops + 1 > MaxRedirects) throw new UserIOException("El servidor ha redirigit l'enllaç massa vegades");
+                        u = next;
+                    }
+                }
             }
             catch (WebException ex)
             {
@@ -156,6 +190,26 @@ namespace CalendariBarra
                 if (h == null) throw new IOException(G.Offline);
                 int code = (int)h.StatusCode; h.Close();
                 throw new IOException(code == 404 || code == 403 || code == 401 ? "L'enllaç ja no és vàlid" : "El servidor ha respost amb un error (" + code + ")");
+            }
+            catch (UserIOException) { throw; }
+            catch (IOException) { throw new IOException(G.Offline); } // la connexió s'ha tallat a mitja resposta
+            catch (Exception) { throw new IOException("No s'ha pogut baixar el calendari"); } // sense el text original, que podria portar l'enllaç
+        }
+
+        /// <summary>Llegeix com a molt <paramref name="max"/> bytes en UTF-8. Si n'hi ha més, IOException amb <paramref name="tooBig"/>.</summary>
+        public static string ReadLimited(Stream s, int max, string tooBig)
+        {
+            using (var ms = new MemoryStream())
+            {
+                var buf = new byte[81920];
+                int n;
+                while ((n = s.Read(buf, 0, buf.Length)) > 0)
+                {
+                    if (ms.Length + n > max) throw new UserIOException(tooBig);
+                    ms.Write(buf, 0, n);
+                }
+                ms.Position = 0;
+                using (var r = new StreamReader(ms, Encoding.UTF8)) return r.ReadToEnd();
             }
         }
 
