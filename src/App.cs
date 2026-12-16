@@ -18,7 +18,7 @@ namespace CalendariBarra
 {
     public class App : ApplicationContext
     {
-        const string OwnKey = @"Software\CalendariBarra";
+        static readonly string OwnKey = Install.RegKey(Install.Test); // la versió de prova té la seva configuració
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "CalendariBarra";
         readonly Store store = new Store();
         readonly Flyout fly; readonly NotifyIcon tray; readonly HotKey key; readonly ClockHook clock;
@@ -72,6 +72,7 @@ namespace CalendariBarra
 
         App(bool quiet)
         {
+            Install.PrepareTest();
             store.Load();
             try { appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { appIcon = SystemIcons.Application; }
             fly = new Flyout(store);

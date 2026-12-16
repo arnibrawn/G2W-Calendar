@@ -17,7 +17,7 @@ namespace CalendariBarra
 
     public class Store
     {
-        public static string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CalendariBarra");
+        public static string Folder = Install.DataFolder(Install.Local, Install.Test);
         static readonly byte[] Salt = Encoding.UTF8.GetBytes("CalendariBarra/1");
 
         public readonly List<Source> Sources = new List<Source> {
