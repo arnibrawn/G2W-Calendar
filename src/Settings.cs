@@ -38,7 +38,8 @@ namespace CalendariBarra
                 y = msg[i].Bottom + S(8);
             }
             show = Check("Mostrar els enllaços", y, false); show.CheckedChanged += delegate { foreach (TextBox b in box) b.UseSystemPasswordChar = !show.Checked; };
-            auto = Check("Obrir-lo quan s'engegui l'ordinador", y + S(28), App.AutoStart);
+            auto = Check("Obrir-lo quan s'engegui l'ordinador" + (Install.Test ? " (només la versió instal·lada)" : ""), y + S(28), App.AutoStart);
+            auto.Enabled = !Install.Test;
             clock = Check("Obrir-lo en clicar l'hora de la barra de tasques" + clockState, y + S(56), App.OnClock);
             y += S(28);
             Lab("Els enllaços es guarden xifrats en aquest ordinador. No els comparteixis.", y + S(60), S(20), th.Soft, false);
@@ -95,7 +96,8 @@ namespace CalendariBarra
             try
             {
                 for (int i = 0; i < 3; i++) if (err[i] == null) store.SetUrl(store.Sources[i], url[i]);
-                App.AutoStart = auto.Checked; App.OnClock = clock.Checked;
+                if (!Install.Test) App.AutoStart = auto.Checked;
+                App.OnClock = clock.Checked;
             }
             catch (Exception ex) { ok = false; MessageBox.Show(this, "No s'ha pogut desar: " + ex.Message, Text); }
             if (Saved != null) Saved(this, EventArgs.Empty);

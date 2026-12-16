@@ -91,7 +91,7 @@ namespace CalendariBarra
             tray.MouseClick += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Toggle(); };
 
             key = new HotKey(); key.Pressed += delegate { Toggle(); };
-            if (AutoStart) AutoStart = true; // si has mogut l'exe, actualitza el camí
+            if (AutoStart) AutoStart = true; // si l'exe instal·lat ha canviat de lloc, actualitza el camí
 
             clock = new ClockHook { Enabled = OnClock };
             clock.Clicked += delegate(Point p) { Post(delegate { if (fly.Visible) fly.Dismiss(); else Show(p); }); };
@@ -204,11 +204,13 @@ namespace CalendariBarra
             set { try { using (RegistryKey r = Registry.CurrentUser.CreateSubKey(OwnKey)) r.SetValue("ClicRellotge", value ? 1 : 0); } catch (Exception) { } }
         }
 
+        /// <summary>Obrir-lo amb Windows. Les versions de prova no el llegeixen ni el toquen mai.</summary>
         public static bool AutoStart
         {
-            get { try { using (RegistryKey r = Registry.CurrentUser.OpenSubKey(RunKey)) return r != null && r.GetValue(RunName) != null; } catch (Exception) { return false; } }
+            get { if (Install.Test) return false; try { using (RegistryKey r = Registry.CurrentUser.OpenSubKey(RunKey)) return r != null && r.GetValue(RunName) != null; } catch (Exception) { return false; } }
             set
             {
+                if (Install.Test) return;
                 try
                 {
                     using (RegistryKey r = Registry.CurrentUser.CreateSubKey(RunKey))
