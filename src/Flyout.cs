@@ -5,7 +5,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
-namespace CalendariBarra
+namespace TaskbarCal
 {
     public class Flyout : Form
     {
@@ -41,7 +41,7 @@ namespace CalendariBarra
         public Flyout(Store s)
         {
             store = s;
-            Text = "Calendari"; AutoScaleMode = AutoScaleMode.None;
+            Text = "TaskbarCal"; AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true; KeyPreview = true;
             StartPosition = FormStartPosition.Manual;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);

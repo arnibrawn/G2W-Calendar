@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 
-namespace CalendariBarra
+namespace TaskbarCal
 {
     /// <summary>El que hi ha escrit al formulari. Dies i hores de paret, a la zona de Windows.</summary>
     public class Draft

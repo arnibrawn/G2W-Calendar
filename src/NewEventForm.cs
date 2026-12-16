@@ -7,7 +7,7 @@ using System.Drawing;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CalendariBarra
+namespace TaskbarCal
 {
     public class NewEventForm : Form
     {

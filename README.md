@@ -1,6 +1,8 @@
-# G2W Calendar · Google to Windows Calendar
+# TaskbarCal for Google Calendar
 
-Your Google Calendar in a calendar just like the Windows 11 one: click the clock and it opens.
+**Your Google Calendar in the Windows taskbar.** Click the clock and it opens, in a calendar just like the Windows 11 one.
+
+*Formerly G2W Calendar.* Website: [arnibrawn.github.io/TaskbarCal](https://arnibrawn.github.io/TaskbarCal/) · Code: [github.com/arnibrawn/TaskbarCal](https://github.com/arnibrawn/TaskbarCal)
 
 ![Screenshot with sample data](docs/captura.png)
 
@@ -23,7 +25,7 @@ Windows 11 shows the month when you click the clock, but not your events. With t
 
 You need Windows 11 (or Windows 10 with .NET Framework 4.8). Nothing else needs to be installed.
 
-1. Download the code and double-click `installar.bat`. It builds `CalendariBarra.exe` with the compiler that already ships with Windows, copies it to `%LOCALAPPDATA%\Programs\G2WCalendar` and opens it. It doesn't need administrator rights.
+1. Download the code and double-click `installar.bat`. It builds `TaskbarCal.exe` with the compiler that already ships with Windows, copies it to `%LOCALAPPDATA%\Programs\TaskbarCal` and opens it. It doesn't need administrator rights.
 2. Click **Afegir calendaris** (Add calendars).
 3. Add your calendars:
    - **Google Calendar**, either way:
@@ -35,13 +37,29 @@ You need Windows 11 (or Windows 10 with .NET Framework 4.8). Nothing else needs 
 
 To update it, run `installar.bat` again: it closes the installed app, replaces the exe and opens it again, keeping your settings. If the build fails, the installed version is left untouched.
 
+### Coming from G2W Calendar
+
+TaskbarCal used to be called G2W Calendar (`CalendariBarra.exe`). Install TaskbarCal with `installar.bat` as above; it closes the old app if it's running. The first time the installed TaskbarCal opens:
+
+- If its data folder is still empty, it copies from `%LOCALAPPDATA%\CalendariBarra` your links, the local copies, the Google client and the Google permission, and from `HKEY_CURRENT_USER\Software\CalendariBarra` your settings. It checks that every copied file can be read before using it, and it only does this once. If it already has data of its own, it copies nothing.
+- If the old app opened when Windows started, TaskbarCal opens instead, and the old startup entry is removed.
+- Test versions don't do any of this, and never change the old data or the startup setting (see [Test versions](#test-versions)).
+
+The old data isn't deleted or changed. Once you've checked that everything works in TaskbarCal, you can delete these yourself:
+
+- the folder `%LOCALAPPDATA%\Programs\G2WCalendar` (the old exe),
+- the folders `%LOCALAPPDATA%\CalendariBarra` and `%LOCALAPPDATA%\CalendariBarra-prova` (if it exists),
+- the registry keys `HKEY_CURRENT_USER\Software\CalendariBarra` and `HKEY_CURRENT_USER\Software\CalendariBarra-prova` (if it exists).
+
+If you open the old exe again while TaskbarCal is running, it just opens TaskbarCal's calendar and closes.
+
 ### Test versions
 
-Only the exe in `%LOCALAPPDATA%\Programs\G2WCalendar` is the installed version. Any `CalendariBarra.exe` opened from another folder (for example, the one `compilar.bat` builds) is a **test version**:
+Only the exe in `%LOCALAPPDATA%\Programs\TaskbarCal` is the installed version. Any `TaskbarCal.exe` opened from another folder (for example, the one `compilar.bat` builds) is a **test version**:
 
 - It shows "(prova)" (test) next to the version number and in the tray icon tooltip.
 - It never reads or changes the startup setting, so it can't leave Windows pointing to a temporary folder. That option is greyed out in its settings.
-- It keeps its own data in `%LOCALAPPDATA%\CalendariBarra-prova` and its own settings in the registry. The first time it opens, it copies your links and settings from the installed version, without changing them.
+- It keeps its own data in `%LOCALAPPDATA%\TaskbarCal-prova` and its own settings in the registry. The first time it opens, it copies your links and settings from the installed version (or, if that has no links yet, from G2W Calendar), without changing them.
 - It doesn't copy the Google connection: you connect it separately. When you disconnect Google in a test version, it doesn't revoke the permission at Google, because that would also disconnect the installed version.
 
 Only one copy runs at a time: opening a test version closes the installed one, and the other way round.
@@ -178,7 +196,7 @@ The code doesn't include any client, so you register your own (it's free):
 4. In **Data access**, add the scope `https://www.googleapis.com/auth/calendar.events.owned`.
 5. In **Audience**, while the app is in *Testing*, add your own Google account as a **test user**.
 6. In **Clients**, create a client of type **Desktop app** and download its JSON file. Don't add redirect URIs: desktop clients accept `127.0.0.1` on any port.
-7. In G2W Calendar, click **Connectar amb Google** and choose that JSON file.
+7. In TaskbarCal, click **Connectar amb Google** and choose that JSON file.
 
 Keep the JSON file private and out of the repository (`.gitignore` already ignores `client_secret*.json`). While the app is in *Testing*, Google makes the permission expire after 7 days, so you'll see "Cal tornar a connectar Google" once a week. Publishing the app in **Audience** avoids that; until Google verifies it, the sign-in page warns that the app isn't verified, which you can accept for your own account.
 
@@ -205,7 +223,7 @@ Anyone who has your links can see your calendars. The app only connects to the a
 
 ### What's stored and where
 
-Everything is encrypted with your Windows user account (DPAPI), in `%LOCALAPPDATA%\CalendariBarra` (`%LOCALAPPDATA%\CalendariBarra-prova` for test versions):
+Everything is encrypted with your Windows user account (DPAPI), in `%LOCALAPPDATA%\TaskbarCal` (`%LOCALAPPDATA%\TaskbarCal-prova` for test versions):
 
 | File | What's inside |
 |---|---|
@@ -214,8 +232,9 @@ Everything is encrypted with your Windows user account (DPAPI), in `%LOCALAPPDAT
 | `gclient.dat` | The client ID and secret from your JSON file (nothing else from it) |
 | `gtoken.dat` | The Google refresh token and the account name |
 | `gcal.cau` | Local copy of your Google calendar |
+| `migracio-feta.txt` | A note saying the data from G2W Calendar has already been copied (or wasn't needed), so it's never copied again |
 
-The access token is only kept in memory and is renewed automatically. Preferences (opening on the clock click, and so on) are in the registry under `HKEY_CURRENT_USER\Software\CalendariBarra` (`CalendariBarra-prova` for test versions) and contain no calendar data. If you delete `gclient.dat`, the app asks for the JSON file again the next time you connect.
+The access token is only kept in memory and is renewed automatically. Preferences (opening on the clock click, and so on) are in the registry under `HKEY_CURRENT_USER\Software\TaskbarCal` (`TaskbarCal-prova` for test versions) and contain no calendar data. If you delete `gclient.dat`, the app asks for the JSON file again the next time you connect.
 
 ## Security
 
@@ -229,7 +248,7 @@ The access token is only kept in memory and is renewed automatically. Preference
 
 ### What it doesn't protect
 
-- **A malicious program running as your same Windows user.** It can read what you can read (DPAPI decrypts for any program running as you), replace the exe in `%LOCALAPPDATA%\Programs\G2WCalendar`, or watch your screen. No app running as a normal user can prevent that; keep your antivirus on and don't run programs you don't trust.
+- **A malicious program running as your same Windows user.** It can read what you can read (DPAPI decrypts for any program running as you), replace the exe in `%LOCALAPPDATA%\Programs\TaskbarCal`, or watch your screen. No app running as a normal user can prevent that; keep your antivirus on and don't run programs you don't trust.
 - **Someone who has your iCal links.** They're secret addresses: anyone who has them can read those calendars without the app. If one leaks, reset it in Google Calendar or Moodle.
 - **Someone using your unlocked computer.**
 
@@ -260,11 +279,13 @@ C# 5 with Windows Forms, no dependencies: it builds with the `csc.exe` that ship
 | `src/Settings.cs` | Settings |
 | `src/Theme.cs` | Windows colours, system functions and Catalan strings |
 | `src/App.cs` | Icon, shortcut and updates |
-| `src/Install.cs` | Installed version or test version, and their separate data |
-| `tests/Proves.cs` | Tests for the parser, the clock, the installed/test versions, the Google connection and creating, editing and deleting events, with made-up data and without connecting to Google (`provar.bat`) |
+| `src/Install.cs` | Installed version or test version, their separate data, and copying the data from G2W Calendar |
+| `tests/Proves.cs` | Tests for the parser, the clock, the installed/test versions, copying the data from G2W Calendar, the Google connection and creating, editing and deleting events, with made-up data and without connecting to Google (`provar.bat`) |
 | `installar.bat` | Builds and installs the app |
 | `compilar.bat` | Builds a test version in the code folder |
 
 ## Licence
 
 [MIT](LICENSE)
+
+TaskbarCal is an independent open-source project and is not affiliated with Google.

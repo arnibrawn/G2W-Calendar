@@ -6,7 +6,7 @@ using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.Windows.Forms;
 
-namespace CalendariBarra
+namespace TaskbarCal
 {
     /// <summary>Un camp de text amb la vora arrodonida. Si té desplegable, hi dibuixa la fletxa.</summary>
     class Field : Control

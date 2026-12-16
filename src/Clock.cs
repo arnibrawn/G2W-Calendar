@@ -9,7 +9,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CalendariBarra
+namespace TaskbarCal
 {
     public class ClockHook : IDisposable
     {

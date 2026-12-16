@@ -6,7 +6,7 @@ using System.Globalization;
 using System.IO;
 using System.Text.RegularExpressions;
 
-namespace CalendariBarra
+namespace TaskbarCal
 {
     /// <summary>Un esdeveniment (o una aparició concreta d'un que es repeteix) tal com el dóna Google.</summary>
     public class GEvent

@@ -5,7 +5,7 @@ using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
-namespace CalendariBarra
+namespace TaskbarCal
 {
     public class Theme
     {

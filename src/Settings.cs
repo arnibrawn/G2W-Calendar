@@ -5,7 +5,7 @@ using System.IO;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CalendariBarra
+namespace TaskbarCal
 {
     public class Settings : Form
     {
@@ -29,7 +29,7 @@ namespace CalendariBarra
         internal Settings(Store s, string hotkey, string clockState, Icon icon, float scale, Rectangle workArea)
         {
             store = s; th = Theme.Current(); k = scale; work = workArea;
-            Text = "Configuració del calendari"; Icon = icon; AutoScaleMode = AutoScaleMode.None;
+            Text = "Configuració de TaskbarCal"; Icon = icon; AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; StartPosition = FormStartPosition.Manual;
             BackColor = th.Back; ForeColor = th.Text; Font = new Font("Segoe UI", 14 * k, FontStyle.Regular, GraphicsUnit.Pixel);
             ClientSize = new Size(S(560), S(508));

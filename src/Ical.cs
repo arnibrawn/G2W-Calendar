@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
-namespace CalendariBarra
+namespace TaskbarCal
 {
     /// <summary>Una aparició concreta d'un esdeveniment, en hora local.</summary>
     public class Occ
