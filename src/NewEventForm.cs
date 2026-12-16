@@ -57,6 +57,8 @@ namespace CalendariBarra
         /// <summary>"Només aquest dia", si es repeteix (o null).</summary>
         internal readonly Label Note;
         bool deleting;
+        /// <summary>Quin dels dos botons de l'esquerra es mostra (Visible només ho diu quan la finestra és a la pantalla).</summary>
+        internal bool DeleteShown, UseGoogleShown;
         /// <summary>Les peticions a Google i el compte. Les proves hi posen un servidor fals.</summary>
         internal ApiSend Http = GoogleHttp.Send;
         internal GoogleAccount Account;
@@ -375,8 +377,8 @@ namespace CalendariBarra
             if (editor != null)
             {
                 DeleteBtn.Text = deleting ? "Esborrant…" : "Esborrar";
-                DeleteBtn.Visible = State != Mode.Conflict; DeleteBtn.Enabled = !busy && State == Mode.Ready;
-                UseGoogleBtn.Visible = State == Mode.Conflict; UseGoogleBtn.Enabled = !busy;
+                DeleteBtn.Visible = DeleteShown = State != Mode.Conflict; DeleteBtn.Enabled = !busy && State == Mode.Ready;
+                UseGoogleBtn.Visible = UseGoogleShown = State == Mode.Conflict; UseGoogleBtn.Enabled = !busy;
             }
             Arrange(SaveButton.Top);
         }
