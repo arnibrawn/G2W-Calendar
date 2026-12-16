@@ -22,13 +22,17 @@ namespace CalendariBarra
         readonly Draft first, state;
         readonly EventCreator creator = new EventCreator();
         readonly List<IDisposable> fonts = new List<IDisposable>();
-        bool saving, done;
+        bool saving, done, unresolved;
+        /// <summary>Pregunta abans de tancar. Les proves la substitueixen per no obrir cap missatge.</summary>
+        internal Func<string, bool> Confirm;
 
         /// <summary>Google l'ha creat: l'esdeveniment i el GoogleEpoch de quan es va desar.</summary>
         public event Action<Dictionary<string, object>, int> EventCreated;
         /// <summary>Ja existia, creat per un intent anterior amb les dades d'abans.</summary>
         public event Action<Dictionary<string, object>, int> EventFound;
         public event EventHandler ReconnectWanted;
+        /// <summary>S'ha tancat sense saber si un intent l'ha creat: cal actualitzar Google per veure-ho.</summary>
+        public event EventHandler RefreshWanted;
 
         int S(float v) { return (int)Math.Round(v * k); }
         internal Field TitleField { get { return title; } }
@@ -211,7 +215,7 @@ namespace CalendariBarra
             {
                 SaveResult r;
                 try { r = creator.Save(GoogleHttp.Send, acc, d, tz); }
-                catch (Exception) { r = new SaveResult { Outcome = Outcome.Failed, Message = "No s'ha pogut desar l'esdeveniment." }; }
+                catch (Exception) { r = new SaveResult { Outcome = creator.Pending ? Outcome.Unsure : Outcome.Failed, Message = "No s'ha pogut desar l'esdeveniment." }; }
                 post(delegate { Finish(r, epoch); });
             });
         }
@@ -236,7 +240,12 @@ namespace CalendariBarra
                 return;
             }
             if (r.Outcome == Outcome.Earlier && EventFound != null) EventFound(r.Item, epoch);
-            if (!open) return;
+            if (!open)
+            {
+                // Ja s'havia tancat mentre es desava: si no se sap com ha acabat, que Google ho digui
+                if (creator.Pending && RefreshWanted != null) RefreshWanted(this, EventArgs.Empty);
+                return;
+            }
             Busy(false);
             Say(r.Message, true);
             if (r.Outcome == Outcome.Reconnect && ReconnectWanted != null) ReconnectWanted(this, EventArgs.Empty);
@@ -246,10 +255,32 @@ namespace CalendariBarra
         {
             base.OnFormClosing(e);
             if (done || e.CloseReason != CloseReason.UserClosing) return; // si Windows s'apaga, no es pregunta
-            string q = saving
-                ? "Encara s'està desant. Si tanques la finestra, l'esdeveniment es pot crear igualment i sortirà al calendari. Vols tancar-la?"
-                : Dirty() ? "Vols descartar aquest esdeveniment? Es perdrà el que hi has escrit." : null;
-            if (q != null && MessageBox.Show(this, q, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) e.Cancel = true;
+            string q = CloseQuestion();
+            if (q != null && !(Confirm != null ? Confirm(q) : MessageBox.Show(this, q, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes)) { e.Cancel = true; return; }
+            unresolved = !saving && creator.Pending;
+        }
+
+        /// <summary>Què es pregunta abans de tancar, o null si es pot tancar sense preguntar.</summary>
+        internal string CloseQuestion()
+        {
+            if (saving) return "Encara s'està desant. Si tanques la finestra, l'esdeveniment es pot crear igualment i sortirà al calendari. Vols tancar-la?";
+            if (creator.Pending)
+                return "No s'ha pogut confirmar si l'últim intent de desar ha creat l'esdeveniment: potser ja s'ha creat. "
+                    + "Comprova-ho al calendari abans de tornar-lo a crear.\n\nVols tancar la finestra?";
+            return Dirty() ? "Vols descartar aquest esdeveniment? Es perdrà el que hi has escrit." : null;
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            base.OnFormClosed(e);
+            if (unresolved && RefreshWanted != null) RefreshWanted(this, EventArgs.Empty); // Google dirà si s'ha creat
+        }
+
+        /// <summary>Per a les proves: desa amb un HttpSend fals, sense fils.</summary>
+        internal SaveResult SaveWith(HttpSend http, GoogleAccount acc)
+        {
+            if (!CommitAll()) return null;
+            return creator.Save(http, acc, Current(), TimeZoneInfo.Local);
         }
     }
 }

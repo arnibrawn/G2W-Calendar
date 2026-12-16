@@ -276,6 +276,7 @@ namespace CalendariBarra
             };
             creating.EventFound += delegate(Dictionary<string, object> item, int epoch) { store.AddGoogle(item, epoch); fly.Reload(); };
             creating.ReconnectWanted += delegate { OpenSettings(); };
+            creating.RefreshWanted += delegate { Refresh(); };
             creating.FormClosed += delegate { creating = null; };
             creating.Show(); creating.Activate(); Win.ToFront(creating.Handle);
         }
