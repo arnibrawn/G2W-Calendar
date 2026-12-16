@@ -65,7 +65,92 @@ static void Main(){
   T("sense versio bona",Install.CopyLinks(Path.Combine(tmp,"no-hi-es"),Path.Combine(tmp,"buida"))&&Directory.GetFiles(Path.Combine(tmp,"buida")).Length==0,true);
  }finally{try{Directory.Delete(tmp,true);}catch(Exception){}}
  Google();
+ Downloads();
+ DllPaths();
  Console.WriteLine(bad==0?"TOT OK":"ERRORS "+bad);}
+
+// ---- Descarrega dels iCal: un servidor fals a 127.0.0.1 (l'unic http que es permet) ----
+class Srv{
+ readonly System.Net.Sockets.TcpListener l; public readonly int Port; readonly Func<string,byte[]> handle; public int Hits;
+ public Srv(Func<string,byte[]> h){handle=h;l=new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback,0);l.Start();Port=((System.Net.IPEndPoint)l.LocalEndpoint).Port;new System.Threading.Thread(Run){IsBackground=true}.Start();}
+ public string Url(string path){return "http://127.0.0.1:"+Port+path;}
+ void Run(){
+  while(true){
+   System.Net.Sockets.TcpClient c;
+   try{c=l.AcceptTcpClient();}catch(Exception){return;}
+   using(c){try{
+    var s=c.GetStream(); var head=new List<byte>(); var one=new byte[1];
+    while(head.Count<16384&&s.Read(one,0,1)==1){head.Add(one[0]);int n=head.Count;if(n>=4&&head[n-4]=='\r'&&head[n-3]=='\n'&&head[n-2]=='\r'&&head[n-1]=='\n')break;}
+    string line=System.Text.Encoding.ASCII.GetString(head.ToArray()).Split('\n')[0];
+    System.Threading.Interlocked.Increment(ref Hits);
+    byte[] r=handle(line.Split(' ')[1]); s.Write(r,0,r.Length); s.Flush(); c.Client.Shutdown(System.Net.Sockets.SocketShutdown.Send);
+   }catch(Exception){}}
+  }}
+ public void Stop(){try{l.Stop();}catch(Exception){}}
+}
+static byte[] Resp(int code,string headers,byte[] body){
+ var h=System.Text.Encoding.ASCII.GetBytes("HTTP/1.1 "+code+" X\r\nContent-Length: "+body.Length+"\r\nConnection: close\r\n"+headers+"\r\n");
+ var all=new byte[h.Length+body.Length];Buffer.BlockCopy(h,0,all,0,h.Length);Buffer.BlockCopy(body,0,all,h.Length,body.Length);return all;}
+static byte[] Go(string where){return Resp(302,"Location: "+where+"\r\n",new byte[0]);}
+static readonly byte[] Ics=System.Text.Encoding.UTF8.GetBytes(W(E("DTSTART:20261215T100000Z")));
+static string Fails(string url){try{Store.Download(url);return null;}catch(IOException ex){return ex.Message;}catch(FormatException ex){return ex.Message;}catch(Exception ex){return "INESPERAT "+ex.GetType().Name;}}
+static void Downloads(){
+ const string Secret="secret-NoEsPotVeure0123";
+ var big=new byte[Store.MaxBytes+1]; for(int i=0;i<big.Length;i++)big[i]=(byte)'A';
+ byte[] gz; using(var ms=new MemoryStream()){using(var z=new System.IO.Compression.GZipStream(ms,System.IO.Compression.CompressionMode.Compress,true))z.Write(big,0,big.Length);gz=ms.ToArray();}
+ Srv srv=null;
+ srv=new Srv(path=>{
+  if(path.StartsWith("/ok"))return Resp(200,"Content-Type: text/calendar\r\n",Ics);
+  if(path.StartsWith("/https"))return Go("https://127.0.0.1:1/"+Secret);
+  if(path.StartsWith("/http"))return Go("http://example.invalid/"+Secret+".ics");
+  if(path.StartsWith("/fitxer"))return Go("file:///C:/Windows/win.ini");
+  if(path.StartsWith("/cadena"))return Go(path.Substring(7)=="4"?"/ok":"/cadena"+(int.Parse(path.Substring(7))+1));
+  if(path.StartsWith("/bucle"))return Go("/bucle");
+  if(path.StartsWith("/gran"))return Resp(200,"",big);
+  if(path.StartsWith("/gzip"))return Resp(200,"Content-Encoding: gzip\r\n",gz);
+  if(path.StartsWith("/sense"))return Resp(302,"",new byte[0]);
+  if(path.StartsWith("/404"))return Resp(404,"",new byte[0]);
+  return Resp(500,"",System.Text.Encoding.UTF8.GetBytes(Secret));});
+ try{
+  T("baixa un calendari",Store.Download(srv.Url("/ok/"+Secret+".ics")).Contains("BEGIN:VCALENDAR"),true);
+  string m=Fails(srv.Url("/http/"+Secret+".ics"));
+  T("redireccio a http no se segueix",m=="El servidor ha redirigit l'enllaç a una adreça que no és https",true);
+  T("redireccio a un fitxer no se segueix",Fails(srv.Url("/fitxer"))=="El servidor ha redirigit l'enllaç a una adreça que no és https",true);
+  int before=srv.Hits; T("5 redireccions se segueixen",Store.Download(srv.Url("/cadena0")).Contains("BEGIN:VCALENDAR")&&srv.Hits-before==6,true);
+  before=srv.Hits; m=Fails(srv.Url("/bucle"));
+  T("massa redireccions",m=="El servidor ha redirigit l'enllaç massa vegades"&&srv.Hits-before==Store.MaxRedirects+1,true);
+  T("resposta massa gran",Fails(srv.Url("/gran"))==Store.TooBig,true);
+  T("massa gran un cop descomprimida",gz.Length<Store.MaxBytes/100&&Fails(srv.Url("/gzip"))==Store.TooBig,true);
+  T("redireccio sense adreca",Fails(srv.Url("/sense"))=="El servidor ha redirigit l'enllaç a una adreça que no és vàlida",true);
+  // Cap missatge d'error porta l'enllac (ni l'adreca, ni el port, ni el tros secret)
+  var msgs=new List<string>{Fails(srv.Url("/error/"+Secret+".ics")),Fails(srv.Url("/404/"+Secret+".ics")),Fails(srv.Url("/http/"+Secret)),Fails(srv.Url("/https/"+Secret)),Fails(srv.Url("/bucle/"+Secret)),Fails(srv.Url("/gran/"+Secret)),
+   Fails("ftp://127.0.0.1/"+Secret),Fails("http://example.invalid/"+Secret+".ics"),Fails("https://calendar.google.com/"+Secret)};
+  srv.Stop();
+  msgs.Add(Fails(srv.Url("/"+Secret+".ics"))); // el port ja és tancat
+  T("cap error porta l'enllac",msgs.All(x=>x!=null&&!x.Contains(Secret)&&!x.Contains("127.0.0.1")&&!x.Contains(srv.Port.ToString())&&!x.Contains("example")&&!x.Contains("cadena")&&!x.Contains("bucle")&&!x.StartsWith("INESPERAT")),true);
+  T("error del servidor",msgs[0]=="El servidor ha respost amb un error (500)"&&msgs[1]=="L'enllaç ja no és vàlid",true);
+  T("sense connexio",msgs[msgs.Count-1]==G.Offline,true);
+  string err; T("fetch no porta l'enllac",Store.Fetch("prova-inexistent",srv.Url("/"+Secret),out err)==null&&err==G.Offline,true);
+ }finally{srv.Stop();}
+ // Respostes de Google: tambe tenen limit
+ Throws<UserIOException>("resposta de Google massa gran",()=>Store.ReadLimited(new MemoryStream(new byte[GoogleHttp.MaxBytes+1]),GoogleHttp.MaxBytes,GoogleHttp.TooBig));
+ T("resposta de Google al limit",Store.ReadLimited(new MemoryStream(new byte[GoogleHttp.MaxBytes]),GoogleHttp.MaxBytes,GoogleHttp.TooBig).Length==GoogleHttp.MaxBytes,true);
+ T("treu la marca bom",Store.ReadLimited(new MemoryStream(new byte[]{0xEF,0xBB,0xBF,(byte)'B'}),10,"x")=="B",true);
+}
+
+// ---- Les DLL de Windows nomes es carreguen de System32 ----
+static void DllPaths(){
+ var asm=typeof(Store).Assembly;
+ var a=(System.Runtime.InteropServices.DefaultDllImportSearchPathsAttribute)Attribute.GetCustomAttribute(asm,typeof(System.Runtime.InteropServices.DefaultDllImportSearchPathsAttribute));
+ T("dll nomes de system32",a!=null&&a.Paths==System.Runtime.InteropServices.DllImportSearchPath.System32,true);
+ var flags=System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static;
+ int n=0; var failed=new List<string>();
+ foreach(Type t in asm.GetTypes())foreach(var mi in t.GetMethods(flags)){
+  if((mi.Attributes&System.Reflection.MethodAttributes.PinvokeImpl)==0)continue;
+  n++; try{System.Runtime.InteropServices.Marshal.Prelink(mi);}catch(Exception ex){failed.Add(t.Name+"."+mi.Name+" "+ex.GetType().Name);}}
+ foreach(string f in failed)Console.WriteLine("   no es carrega: "+f);
+ T("totes les dll es carreguen de system32 ("+n+")",n>20&&failed.Count==0,true);
+}
 
 // ---- Google: sense connectar-se a Google, amb dades inventades ----
 static readonly string FakeId="123456789012-abcdefghijklmnop0123456789abcdef.apps.googleusercontent.com";
@@ -335,9 +420,16 @@ static void LoopbackTests(){
  T("la pagina no mostra el codi",!page.Contains("inventat"),true);
  T("port tancat en acabar",Closed(port),true);
 
- l=Login(tok,out url,out port,out done);
+ // Un "state" dolent s'ignora: no s'intercanvia cap codi, el port segueix obert i despres arriba el bo
+ form=null; l=Login(tok,out url,out port,out done); q=Qs(new Uri(url).Query);
  page=Hit(port,"/?state=dolent&code=abc");
- T("state incorrecte atura",done.WaitOne(5000)&&l.Result==null&&l.Error!=null&&Closed(port),true);
+ T("state dolent s'ignora",page.Contains("400 Bad Request")&&!page.Contains("abc")&&!done.WaitOne(300)&&l.Result==null&&l.Error==null&&!Closed(port),true);
+ T("state dolent no intercanvia el codi",form==null,true);
+ page=Hit(port,"/?error=access_denied&state=dolent");
+ T("denegat amb state dolent s'ignora",page.Contains("400 Bad Request")&&!done.WaitOne(300)&&!Closed(port),true);
+ page=Hit(port,"/?state="+Uri.EscapeDataString(q["state"])+"&code=4%2Fbo");
+ T("despres arriba el state bo",done.WaitOne(5000)&&l.Result!=null&&l.Error==null&&page.Contains("200 OK")&&Closed(port),true);
+ T("nomes s'intercanvia el codi bo",form!=null&&form.Contains("code=4%2Fbo")&&!form.Contains("code=abc"),true);
 
  l=Login(tok,out url,out port,out done); q=Qs(new Uri(url).Query);
  Hit(port,"/?error=access_denied&state="+Uri.EscapeDataString(q["state"]));

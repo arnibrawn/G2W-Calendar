@@ -148,7 +148,7 @@ Instead of the iCal link, the app can read your **primary** Google calendar thro
 
 1. In the settings, click **Connectar amb Google** (Connect with Google). The first time, the app asks for the JSON file of your OAuth client (see [Registering your own Google Cloud client](#registering-your-own-google-cloud-client)). It checks the file, saves only the client ID and secret, encrypted, and never changes or deletes the original file.
 2. The app opens your usual browser on Google's sign-in page. It uses the OAuth flow for desktop apps with PKCE (S256) and a random `state`.
-3. Google sends the answer back to the app at `http://127.0.0.1:<port>/`, on a free port that only listens on your own computer. The app closes that port as soon as it gets the answer, when you click **Cancel·lar** (Cancel), or after 5 minutes. The settings window keeps working in the meantime.
+3. Google sends the answer back to the app at `http://127.0.0.1:<port>/`, on a free port that only listens on your own computer. A request whose `state` doesn't match is ignored (no code is exchanged) and the app keeps waiting for the right one. The app closes that port as soon as it gets the answer, when you click **Cancel·lar** (Cancel), or after 5 minutes. The settings window keeps working in the meantime.
 4. The settings show the connected account and a **Desconnectar** (Disconnect) button.
 
 While Google is connected:
@@ -216,6 +216,30 @@ Everything is encrypted with your Windows user account (DPAPI), in `%LOCALAPPDAT
 | `gcal.cau` | Local copy of your Google calendar |
 
 The access token is only kept in memory and is renewed automatically. Preferences (opening on the clock click, and so on) are in the registry under `HKEY_CURRENT_USER\Software\CalendariBarra` (`CalendariBarra-prova` for test versions) and contain no calendar data. If you delete `gclient.dat`, the app asks for the JSON file again the next time you connect.
+
+## Security
+
+### What the app protects
+
+- **Your links, tokens and local copies** are encrypted with your Windows account (DPAPI), so they can't be read from another Windows account or by copying the files to another computer.
+- **Downloads:** iCal links must use HTTPS (plain HTTP is only accepted for `127.0.0.1`, for testing). Redirects are followed by the app itself: at most 5, and only to HTTPS addresses. A calendar can't be bigger than 20 MB once decompressed, and a Google response can't be bigger than 16 MB. Error messages never include your link.
+- **Google:** the app only talks to Google's fixed HTTPS addresses, uses PKCE and a random `state`, and ignores any answer on the local port whose `state` doesn't match.
+- **Windows libraries:** the system functions the app calls are only loaded from `System32`, never from the folder the exe is in.
+- **No elevated rights:** it runs as your normal user, never asks to be administrator and doesn't change Windows files. The mouse hook only looks at where you click; nothing is recorded and the keyboard isn't watched.
+
+### What it doesn't protect
+
+- **A malicious program running as your same Windows user.** It can read what you can read (DPAPI decrypts for any program running as you), replace the exe in `%LOCALAPPDATA%\Programs\G2WCalendar`, or watch your screen. No app running as a normal user can prevent that; keep your antivirus on and don't run programs you don't trust.
+- **Someone who has your iCal links.** They're secret addresses: anyone who has them can read those calendars without the app. If one leaks, reset it in Google Calendar or Moodle.
+- **Someone using your unlocked computer.**
+
+### Why Windows may warn you (SmartScreen)
+
+The exe is built on your own computer and isn't signed with a code-signing certificate, so Windows has no reputation for it. If you download a build (for example a `.zip` from someone else), Windows marks it as coming from the internet and SmartScreen may say it "protected your PC", and Microsoft Defender may upload the file for a closer look. That's expected for a new, unsigned program; it isn't a detection. The safest way is to build it yourself with `installar.bat`, from code you can read. The app doesn't try to hide from or get around the antivirus.
+
+### Reporting a security problem
+
+Please don't describe it in a public issue. If this repository shows **Security → Report a vulnerability**, use that private report. If it doesn't, open an issue that only says you'd like to report a security problem, with no details, and you'll be told how to send it privately. Either way, don't include your iCal links, tokens, the client JSON file, your email address or screenshots with calendar data: a description and steps to reproduce it with made-up data are enough.
 
 ## The code
 

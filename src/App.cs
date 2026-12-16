@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Threading;
 using System.Windows.Forms;
@@ -14,6 +15,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("Calendari a la barra")]
 [assembly: AssemblyVersion("1.1.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
+// Les DLL de Windows (DllImport) només es carreguen de System32, mai de la carpeta de l'exe ni de la carpeta actual
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
 namespace CalendariBarra
 {
@@ -57,17 +60,24 @@ namespace CalendariBarra
             try
             {
                 using (Process me = Process.GetCurrentProcess())
+                {
+                    string mine = me.MainModule.FileName;
                     foreach (Process p in Process.GetProcessesByName(me.ProcessName))
                         using (p)
                         {
-                            if (p.Id == me.Id || p.SessionId != me.SessionId) continue;
-                            string exe = p.MainModule.FileName;
-                            // El mateix fitxer no es pot haver canviat mentre és obert: és la mateixa versió
-                            if (string.Equals(exe, me.MainModule.FileName, StringComparison.OrdinalIgnoreCase)) continue;
-                            p.Kill(); any |= p.WaitForExit(5000);
+                            try
+                            {
+                                if (p.Id == me.Id || p.SessionId != me.SessionId) continue;
+                                string exe = p.MainModule.FileName;
+                                // El mateix fitxer no es pot haver canviat mentre és obert: és la mateixa versió
+                                if (string.Equals(exe, mine, StringComparison.OrdinalIgnoreCase)) continue;
+                                p.Kill(); any |= p.WaitForExit(5000);
+                            }
+                            catch (Exception) { } // sense permís per mirar-lo (o ja s'ha tancat): es queda com estava i es miren els altres
                         }
+                }
             }
-            catch (Exception) { } // sense permís per mirar-lo: es queda com estava
+            catch (Exception) { }
             return any;
         }
 

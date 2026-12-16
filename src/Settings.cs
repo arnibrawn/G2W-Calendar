@@ -242,7 +242,9 @@ namespace CalendariBarra
                 {
                     if (url[i] == "") continue;
                     try { n[i] = Calendar.Parse(Store.Download(url[i])).Events.Count; }
-                    catch (Exception ex) { err[i] = ex.Message; }
+                    catch (FormatException ex) { err[i] = ex.Message; }
+                    catch (IOException ex) { err[i] = ex.Message; }
+                    catch (Exception) { err[i] = "No s'ha pogut llegir"; } // el text original podria portar l'enllaç
                 }
                 try { BeginInvoke((Action)delegate { Done(url, err, n); }); } catch (InvalidOperationException) { }
             });
@@ -265,7 +267,7 @@ namespace CalendariBarra
                 if (!Install.Test) App.AutoStart = auto.Checked;
                 App.OnClock = clock.Checked;
             }
-            catch (Exception ex) { ok = false; MessageBox.Show(this, "No s'ha pogut desar: " + ex.Message, Text); }
+            catch (Exception) { ok = false; MessageBox.Show(this, "No s'ha pogut desar la configuració en aquest ordinador.", Text); } // sense el text original, que porta camins de fitxers
             if (Saved != null) Saved(this, EventArgs.Empty);
             if (ok && login == null) Close(); // si s'està connectant Google, la finestra es queda oberta
         }
