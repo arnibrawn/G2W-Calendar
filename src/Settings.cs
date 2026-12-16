@@ -12,16 +12,25 @@ namespace CalendariBarra
         readonly Store store; readonly Theme th; readonly float k;
         readonly TextBox[] box = new TextBox[3]; readonly Label[] msg = new Label[3];
         readonly CheckBox auto, show, clock; readonly Button save, gConnect, gDisconnect;
-        readonly Label gState, icalHelp;
+        readonly Label gState, icalHelp, version;
+        /// <summary>Tot menys el peu: si la finestra no hi cap a la pantalla, es desplaça.</summary>
+        internal readonly Panel Body;
+        readonly Panel footLine;
+        readonly Rectangle work; readonly int bodyH;
+        const int FootH = 64;
         GoogleLogin login; string gMsg; bool gMsgBad;
         public event EventHandler Saved, GoogleChanged;
         int S(float v) { return (int)Math.Round(v * k); }
 
         public Settings(Store s, string hotkey, string clockState, Icon icon)
+            : this(s, hotkey, clockState, icon, Win.Scale(Cursor.Position), Screen.FromPoint(Cursor.Position).WorkingArea) { }
+
+        /// <summary>Amb l'escala i l'àrea útil de la pantalla on s'obre (les proves en passen d'inventades).</summary>
+        internal Settings(Store s, string hotkey, string clockState, Icon icon, float scale, Rectangle workArea)
         {
-            store = s; th = Theme.Current(); k = Win.Scale(Cursor.Position);
+            store = s; th = Theme.Current(); k = scale; work = workArea;
             Text = "Configuració del calendari"; Icon = icon; AutoScaleMode = AutoScaleMode.None;
-            FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; StartPosition = FormStartPosition.CenterScreen;
+            FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; StartPosition = FormStartPosition.Manual;
             BackColor = th.Back; ForeColor = th.Text; Font = new Font("Segoe UI", 14 * k, FontStyle.Regular, GraphicsUnit.Pixel);
             ClientSize = new Size(S(560), S(508));
             string[] t = { "Google Calendar", "Moodle", "Un altre calendari (opcional)" };
@@ -59,10 +68,19 @@ namespace CalendariBarra
             y += S(28);
             Lab("Els enllaços es guarden xifrats en aquest ordinador. No els comparteixis.", y + S(60), S(20), th.Soft, false);
             Lab(hotkey, y + S(80), S(20), th.Soft, false);
-            Lab("Versió " + App.Version + Install.Tag, y + S(116), S(20), th.Faint, false).Width = S(200);
-            save = new Button { Text = "Comprovar i desar", Width = S(170), Height = S(36), Left = S(370), Top = y + S(108), FlatStyle = FlatStyle.Flat, BackColor = th.Accent, ForeColor = th.OnAccent };
+            bodyH = y + S(108);
+
+            // Tot el que hi ha fins aquí va dins del tauler; el peu queda sempre a la vista
+            Body = new Panel { Left = 0, Top = 0, Width = S(560), Height = bodyH, BackColor = th.Back };
+            var all = new Control[Controls.Count]; Controls.CopyTo(all, 0);
+            foreach (Control c in all) { Controls.Remove(c); Body.Controls.Add(c); }
+            Controls.Add(Body);
+            footLine = new Panel { Left = 0, Height = 1, BackColor = th.Line, Visible = false };
+            Controls.Add(footLine);
+            version = Lab("Versió " + App.Version + Install.Tag, 0, S(20), th.Faint, false); version.Width = S(200);
+            save = new Button { Text = "Comprovar i desar", Width = S(170), Height = S(36), FlatStyle = FlatStyle.Flat, BackColor = th.Accent, ForeColor = th.OnAccent };
             save.FlatAppearance.BorderSize = 0; save.Click += Save; Controls.Add(save); AcceptButton = save;
-            ClientSize = new Size(S(560), save.Bottom + S(20));
+            Fit();
             ShowGoogle();
             FormClosed += delegate { if (login != null) login.Cancel(); };
         }
@@ -162,7 +180,43 @@ namespace CalendariBarra
             });
         }
 
-        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Win.Attr(Handle, 20, th.Dark ? 1 : 0); }
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e); Win.Attr(Handle, 20, th.Dark ? 1 : 0);
+            Fit(); // ara ja se sap la mida exacta de la vora i la barra de títol
+        }
+
+        int ScrollW
+        {
+            get
+            {
+                int w = 0;
+                try { w = SystemInformation.GetVerticalScrollBarWidthForDpi((int)Math.Round(96 * k)); } catch (Exception) { }
+                return Math.Max(w, S(17));
+            }
+        }
+
+        /// <summary>
+        /// La finestra sencera ha de cabre a l'àrea útil de la pantalla. Si no hi cap, el tauler s'escurça i es desplaça
+        /// (només en vertical: s'eixampla el que ocupa la barra) i "Comprovar i desar" queda al peu, sempre a la vista.
+        /// </summary>
+        void Fit()
+        {
+            int chrome = Math.Max(0, Height - ClientSize.Height), foot = S(FootH);
+            int room = work.Height - chrome;
+            bool scroll = bodyH + foot > room;
+            int extra = scroll ? ScrollW : 0, w = S(560) + extra;
+            int bh = scroll ? Math.Max(S(120), room - foot) : bodyH;
+            Body.AutoScroll = false;
+            Body.AutoScrollMinSize = scroll ? new Size(0, bodyH) : Size.Empty;
+            Body.Size = new Size(w, bh);
+            Body.AutoScroll = scroll;
+            footLine.Visible = scroll; footLine.Top = bh; footLine.Width = w;
+            version.Top = bh + S(26); version.Left = S(18);
+            save.Top = bh + S(18); save.Left = w - S(190);
+            ClientSize = new Size(w, bh + foot);
+            Location = new Point(work.Left + Math.Max(0, (work.Width - Width) / 2), work.Top + Math.Max(0, (work.Height - Height) / 2));
+        }
 
         Label Lab(string s, int y, int h, Color c, bool bold)
         {

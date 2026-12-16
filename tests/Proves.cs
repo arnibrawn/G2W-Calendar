@@ -278,6 +278,32 @@ static void Google(){
  T("tercer calendari no",Store.LinkFor(new Occ{Source=2,Link="https://www.google.com/calendar/event?eid=z"},true,A)=="https://www.google.com/calendar/event?eid=z",true);
 
  LoopbackTests();
+ SettingsFits();
+}
+
+// La configuracio no passa mai de l'area util: 1080p amb barra de tasques de 48 px (100%), 60 px (125%) i 72 px (150%)
+static void Fits(string n,float k,System.Drawing.Rectangle wa,bool expScroll){
+ using(var f=new Settings(new Store(),"drecera","",System.Drawing.SystemIcons.Application,k,wa)){
+  IntPtr h=f.Handle; f.PerformLayout();
+  var save=f.Controls.OfType<System.Windows.Forms.Button>().First(b=>b.Text=="Comprovar i desar");
+  var body=f.Body; bool scroll=body.AutoScroll&&body.VerticalScroll.Visible;
+  int widest=body.Controls.Cast<System.Windows.Forms.Control>().Max(c=>c.Right);
+  Console.WriteLine("   "+n+": finestra "+f.Width+"x"+f.Height+" a "+f.Top+", area "+wa.Height+", desplacament "+(scroll?"si":"no"));
+  T(n+" dins l'area util",wa.Contains(f.Bounds),true);
+  T(n+" desar sempre a la vista",save.Parent==f&&save.Top>=body.Bottom&&save.Bottom<=f.ClientSize.Height&&save.Right<=f.ClientSize.Width&&f.AcceptButton==save,true);
+  T(n+" sense barra horitzontal",!body.HorizontalScroll.Visible&&widest<=body.ClientSize.Width,true);
+  T(n+(expScroll?" es desplaca":" no cal desplacar"),scroll==expScroll,true);
+  int bottom=body.Controls.Cast<System.Windows.Forms.Control>().Max(c=>c.Bottom);
+  // La finestra no es mostra a les proves: es comprova l'interval de desplacament, no la posicio
+  if(scroll) T(n+" s'arriba al final",body.AutoScrollMinSize.Height>=bottom&&body.AutoScrollMinSize.Width==0&&body.ClientSize.Height<bottom,true);
+  else T(n+" es veu tot",bottom<=body.ClientSize.Height,true);
+ }}
+static void SettingsFits(){
+ Fits("1080p 100%",1f,new System.Drawing.Rectangle(0,0,1920,1032),false);
+ Fits("1080p 125%",1.25f,new System.Drawing.Rectangle(0,0,1920,1020),false);
+ Fits("1080p 150%",1.5f,new System.Drawing.Rectangle(0,0,1920,1008),true);
+ Fits("segona pantalla 150%",1.5f,new System.Drawing.Rectangle(1920,-200,1920,1008),true);
+ Fits("pantalla petita 125%",1.25f,new System.Drawing.Rectangle(0,0,1280,660),true);
 }
 
 // El TcpListener de veritat, nomes a 127.0.0.1 (Google no hi intervé: l'intercanvi del codi es fa amb un servidor fals)
