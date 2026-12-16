@@ -1,4 +1,4 @@
-// Crear esdeveniments al calendari principal de Google (events.insert). Res d'editar ni d'esborrar.
+// Crear esdeveniments al calendari principal de Google (events.insert). Editar i esborrar és a EditEvent.cs.
 // Aquí hi ha la lògica sense finestres, perquè es pugui provar amb dades inventades.
 using System;
 using System.Collections.Generic;
@@ -31,6 +31,78 @@ namespace CalendariBarra
         }
 
         public Draft Copy() { return (Draft)MemberwiseClone(); }
+
+        /// <summary>
+        /// Les dades d'un esdeveniment de Google, tal com es veuen al formulari (a la zona de Windows; sense segons).
+        /// En els de tot el dia, el final passa a ser l'últim dia inclòs i les hores (per si es treu "Tot el dia") són 9:00 i 10:00.
+        /// </summary>
+        public static Draft FromEvent(GEvent e)
+        {
+            var d = new Draft { Title = e.Title ?? "", Location = e.Location ?? "", AllDay = e.AllDay };
+            if (e.AllDay)
+            {
+                d.StartDay = e.Start.Date; d.EndDay = e.End.Date.AddDays(-1);
+                if (d.EndDay < d.StartDay) d.EndDay = d.StartDay;
+                d.StartTime = new TimeSpan(9, 0, 0); d.EndTime = new TimeSpan(10, 0, 0);
+                return d;
+            }
+            DateTime s = Minute(GEvent.Local(e.Start)), en = Minute(GEvent.Local(e.End));
+            d.StartDay = s.Date; d.StartTime = s.TimeOfDay; d.EndDay = en.Date; d.EndTime = en.TimeOfDay;
+            return d;
+        }
+
+        static DateTime Minute(DateTime t) { return new DateTime(t.Year, t.Month, t.Day, t.Hour, t.Minute, 0); }
+
+        public const int TitleChanged = 1, PlaceChanged = 2, StartChanged = 4, EndChanged = 8;
+
+        /// <summary>El mateix inici: tots dos de tot el dia i el mateix dia, o tots dos amb hora i la mateixa hora.</summary>
+        public static bool SameStart(Draft a, Draft b) { return a.AllDay == b.AllDay && (a.AllDay ? a.StartDay.Date == b.StartDay.Date : a.Start == b.Start); }
+        public static bool SameEnd(Draft a, Draft b) { return a.AllDay == b.AllDay && (a.AllDay ? a.EndDay.Date == b.EndDay.Date : a.End == b.End); }
+
+        /// <summary>Què ha canviat respecte de <paramref name="from"/> (TitleChanged, PlaceChanged, StartChanged, EndChanged).</summary>
+        public int Changes(Draft from)
+        {
+            int c = 0;
+            if (Clean(Title) != Clean(from.Title)) c |= TitleChanged;
+            if (Clean(Location) != Clean(from.Location)) c |= PlaceChanged;
+            if (!SameStart(this, from)) c |= StartChanged;
+            if (!SameEnd(this, from)) c |= EndChanged;
+            return c;
+        }
+
+        /// <summary>
+        /// El cos d'events.patch amb només el que ha canviat respecte de <paramref name="from"/>, o null si no ha canviat res.
+        /// Un títol o un lloc buits s'envien com a null (Google els treu). L'inici i el final porten "date" o "dateTime"
+        /// i l'altre a null: Google barreja l'objecte amb el que ja hi havia i no han de quedar mai tots dos.
+        /// </summary>
+        public string PatchBody(Draft from, TimeZoneInfo tz)
+        {
+            int c = Changes(from);
+            if (c == 0) return null;
+            var d = new Dictionary<string, object>();
+            string t = Clean(Title), l = Clean(Location);
+            if ((c & TitleChanged) != 0) d["summary"] = t == "" ? null : t;
+            if ((c & PlaceChanged) != 0) d["location"] = l == "" ? null : l;
+            if ((c & StartChanged) != 0) d["start"] = Point(true, tz);
+            if ((c & EndChanged) != 0) d["end"] = Point(false, tz);
+            return Json.Write(d);
+        }
+
+        Dictionary<string, object> Point(bool start, TimeZoneInfo tz)
+        {
+            var p = new Dictionary<string, object>();
+            if (AllDay)
+            {
+                p["date"] = (start ? StartDay.Date : EndDay.Date.AddDays(1)).ToString("yyyy-MM-dd", Inv);
+                p["dateTime"] = null;
+            }
+            else
+            {
+                p["dateTime"] = Rfc3339(start ? Start : End, tz);
+                p["date"] = null;
+            }
+            return p;
+        }
 
         public bool SameAs(Draft o)
         {
@@ -138,7 +210,7 @@ namespace CalendariBarra
     /// </summary>
     public class EventCreator
     {
-        public const string Fields = "id,etag,status,summary,location,start,end,recurringEventId,htmlLink,eventType";
+        public const string Fields = GoogleCal.ItemFields;
         public string Id { get; private set; }
         /// <summary>El cos de l'últim intent que no se sap com ha acabat (o null).</summary>
         string unsure;
