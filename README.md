@@ -101,6 +101,12 @@ The code doesn't include any client, so you register your own (it's free):
 
 Keep the JSON file private and out of the repository (`.gitignore` already ignores `client_secret*.json`). While the app is in *Testing*, Google makes the permission expire after 7 days, so you'll see "Cal tornar a connectar Google" once a week. Publishing the app in **Audience** avoids that; until Google verifies it, the sign-in page warns that the app isn't verified, which you can accept for your own account.
 
+To publish the app, Google first asks you to fill in these fields in **Branding**:
+
+- **Application home page:** a public page about the app, for example `docs/index.html` published with GitHub Pages.
+- **Application privacy policy link:** a public privacy policy, for example `docs/privacy.html` published the same way.
+- **Authorized domains:** the domain where those two pages are hosted (for GitHub Pages, `<your-user>.github.io`). Google may ask you to prove that you own it in [Google Search Console](https://search.google.com/search-console).
+
 ## How the clock click works
 
 Windows doesn't let you replace its calendar, so the app does two things:
