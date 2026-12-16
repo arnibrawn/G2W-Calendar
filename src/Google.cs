@@ -425,10 +425,12 @@ namespace CalendariBarra
     /// <summary>
     /// L'inici de sessió: obre el navegador i espera la resposta a 127.0.0.1 en un port lliure.
     /// Tot passa en un fil a part; el TcpListener es tanca en acabar, en cancel·lar o al cap de 5 minuts.
+    /// Les peticions amb un "state" que no és el d'aquesta connexió s'ignoren: no s'intercanvia cap codi i se segueix esperant.
     /// </summary>
     public class GoogleLogin
     {
         public static readonly TimeSpan Limit = TimeSpan.FromMinutes(5);
+        public const string BadStatePage = "Aquesta resposta no correspon a la connexió que s'està fent. G2W Calendar continua esperant la de Google.";
 
         /// <summary>Es crida un sol cop, des d'un altre fil. Si ha anat bé, Result té els tokens; si no, Error diu per què.</summary>
         public event Action<GoogleLogin> Finished;
@@ -507,9 +509,10 @@ namespace CalendariBarra
                         }
                         catch (Exception) { continue; } // una connexió estranya no atura l'espera
                         if (kind == Reply.Ignore) { Page(c, 404, "No hi ha res aquí."); continue; }
+                        // Un "state" que no és el nostre no és la resposta que s'espera: no s'intercanvia res i se segueix esperant la bona
+                        if (kind == Reply.BadState) { Page(c, 400, BadStatePage); continue; }
                         Stop(null); // ja tenim la resposta: es tanca el port
-                        if (kind == Reply.BadState) Error = "La resposta no correspon a aquesta connexió. Torna-ho a provar.";
-                        else if (kind == Reply.Denied) Error = "No s'ha donat el permís a Google.";
+                        if (kind == Reply.Denied) Error = "No s'ha donat el permís a Google.";
                         else if (kind == Reply.Failed) Error = "Google no ha pogut completar la connexió.";
                         else Exchange(code);
                         if (cancelled && Result != null) { Result = null; Error = "S'ha cancel·lat la connexió."; }
@@ -621,7 +624,7 @@ namespace CalendariBarra
                 string html = "<!DOCTYPE html><html lang=\"ca\"><head><meta charset=\"utf-8\"><title>G2W Calendar</title></head>" +
                     "<body style=\"font:16px 'Segoe UI',sans-serif;margin:48px\"><h1>G2W Calendar</h1><p>" + WebUtilityEncode(text) + "</p></body></html>";
                 byte[] body = Encoding.UTF8.GetBytes(html);
-                string head = "HTTP/1.1 " + status + (status == 200 ? " OK" : " Not Found") + "\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: " + body.Length +
+                string head = "HTTP/1.1 " + status + (status == 200 ? " OK" : status == 400 ? " Bad Request" : " Not Found") + "\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: " + body.Length +
                     "\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n";
                 NetworkStream s = c.GetStream();
                 byte[] h = Encoding.ASCII.GetBytes(head);
