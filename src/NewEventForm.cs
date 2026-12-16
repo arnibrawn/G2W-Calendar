@@ -24,7 +24,7 @@ namespace CalendariBarra
         readonly List<IDisposable> fonts = new List<IDisposable>();
         bool saving, done, unresolved;
         /// <summary>Pregunta abans de tancar. Les proves la substitueixen per no obrir cap missatge.</summary>
-        internal Func<string, bool> Confirm;
+        internal Func<string, bool> Confirm = null;
 
         /// <summary>Google l'ha creat: l'esdeveniment i el GoogleEpoch de quan es va desar.</summary>
         public event Action<Dictionary<string, object>, int> EventCreated;
