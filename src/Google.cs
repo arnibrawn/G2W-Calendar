@@ -235,10 +235,15 @@ namespace CalendariBarra
             }
         }
 
+        /// <summary>Una pàgina d'events.list amb els camps que es demanen no hi arriba ni de lluny.</summary>
+        public const int MaxBytes = 16 * 1024 * 1024;
+        public const string TooBig = "Google ha donat una resposta massa gran";
+
         static HttpReply Read(HttpWebResponse rs)
         {
             var r = new HttpReply { Status = (int)rs.StatusCode };
-            try { using (var sr = new StreamReader(rs.GetResponseStream(), Encoding.UTF8)) r.Body = sr.ReadToEnd(); }
+            try { using (Stream s = rs.GetResponseStream()) r.Body = Store.ReadLimited(s, MaxBytes, TooBig); }
+            catch (UserIOException) { throw; }
             catch (Exception) { throw new IOException(G.Offline); }
             return r;
         }
