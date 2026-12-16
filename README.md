@@ -23,15 +23,25 @@ It's read-only: to create or edit an event, open Google Calendar from the app.
 
 You need Windows 11 (or Windows 10 with .NET Framework 4.8). Nothing else needs to be installed.
 
-1. Download the code and double-click `compilar.bat`. It builds `CalendariBarra.exe` with the compiler that already ships with Windows.
-2. Open `CalendariBarra.exe` and click **Afegir calendaris** (Add calendars).
+1. Download the code and double-click `installar.bat`. It builds `CalendariBarra.exe` with the compiler that already ships with Windows, copies it to `%LOCALAPPDATA%\Programs\G2WCalendar` and opens it. It doesn't need administrator rights.
+2. Click **Afegir calendaris** (Add calendars).
 3. Paste in your links:
    - **Google Calendar:** Settings → your calendar → *Integrate calendar* → *Secret address in iCal format*.
    - **Moodle:** Calendar → *Export calendar* → the URL it gives you.
    - **Another calendar:** any `.ics` link (optional).
 4. If you like, tick **Obrir-lo quan s'engegui l'ordinador** (Open it when the computer starts).
 
-To update it, open the new exe from a different folder: it closes the previous version and keeps your settings.
+To update it, run `installar.bat` again: it closes the installed app, replaces the exe and opens it again, keeping your settings. If the build fails, the installed version is left untouched.
+
+### Test versions
+
+Only the exe in `%LOCALAPPDATA%\Programs\G2WCalendar` is the installed version. Any `CalendariBarra.exe` opened from another folder (for example, the one `compilar.bat` builds) is a **test version**:
+
+- It shows "(prova)" (test) next to the version number and in the tray icon tooltip.
+- It never reads or changes the startup setting, so it can't leave Windows pointing to a temporary folder. That option is greyed out in its settings.
+- It keeps its own data in `%LOCALAPPDATA%\CalendariBarra-prova` and its own settings in the registry. The first time it opens, it copies your links and settings from the installed version, without changing them.
+
+Only one copy runs at a time: opening a test version closes the installed one, and the other way round.
 
 ## Usage
 
@@ -58,7 +68,7 @@ Limitations: a Windows update may change the taskbar, and taps on a touchscreen 
 
 ## Privacy
 
-Anyone who has your links can see your calendars. The app stores them encrypted with your Windows user account (DPAPI) in `%LOCALAPPDATA%\CalendariBarra`, and only connects to the addresses you've entered. There are no links in the code.
+Anyone who has your links can see your calendars. The app stores them encrypted with your Windows user account (DPAPI) in `%LOCALAPPDATA%\CalendariBarra` (`CalendariBarra-prova` for test versions), and only connects to the addresses you've entered. There are no links in the code.
 
 ## The code
 
@@ -73,7 +83,10 @@ C# with Windows Forms, no dependencies.
 | `src/Settings.cs` | Settings |
 | `src/Theme.cs` | Windows colours, system functions and Catalan strings |
 | `src/App.cs` | Icon, shortcut and updates |
-| `tests/Proves.cs` | Tests for the parser and the clock (`provar.bat`) |
+| `src/Install.cs` | Installed version or test version, and their separate data |
+| `tests/Proves.cs` | Tests for the parser, the clock and the installed/test versions (`provar.bat`) |
+| `installar.bat` | Builds and installs the app |
+| `compilar.bat` | Builds a test version in the code folder |
 
 ## Licence
 
