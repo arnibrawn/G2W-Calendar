@@ -577,6 +577,36 @@ static void FormFits(string n,float k,System.Drawing.Rectangle wa){
   int right=f.Controls.Cast<System.Windows.Forms.Control>().Max(c=>c.Right),bottom=f.Controls.Cast<System.Windows.Forms.Control>().Max(c=>c.Bottom);
   T(n+" es veu tot",right<=f.ClientSize.Width&&bottom<=f.ClientSize.Height,true);
  }}
+// Tots els missatges que pot donar EventCreator: cada codi de Google, amb i sense un intent dubtós abans, i els textos fixos de la finestra
+static List<string> AllMessages(){
+ var all=new HashSet<string>(NewEventForm.Texts);
+ string tmp=Path.Combine(Path.GetTempPath(),"G2W-proves-"+Guid.NewGuid().ToString("N"));
+ try{
+  Draft ev=D("x","2026-12-16 10:00","2026-12-16 11:00"),ev2=D("y","2026-12-16 10:00","2026-12-16 11:00");
+  Action<SaveResult> add=r=>{if(r!=null&&r.Message!=null)all.Add(r.Message);};
+  int[] codes={200,400,401,403,404,408,409,410,429,500,502,503,504,599};
+  foreach(int c in codes) foreach(bool before in new[]{false,true}) foreach(int g in new[]{200,404,500,-1}){
+   int code=c,get=g; var f=new Fake(); bool first=before; EventCreator cr=new EventCreator(); string idd=cr.Id;
+   f.Do=(m,u,body)=>{
+    if(m=="GET"){ if(get<0)throw new IOException(G.Offline); return get==200?R(200,Echo(ev2.Body(idd,Mad))):R(get,"{}"); }
+    if(first){first=false;throw new IOException(G.Offline);}
+    return code==200?R(200,"<html>"):R(code,"{}"); };
+   var acc=Acc(tmp);
+   if(before) add(cr.Save(f.Send,acc,ev,Mad));
+   add(cr.Save(f.Send,acc,ev,Mad));
+   if(before){ f=new Fake(); first=true; cr=new EventCreator(); idd=cr.Id; f.Do=(m,u,body)=>{ if(m=="GET"){ if(get<0)throw new IOException(G.Offline); return get==200?R(200,Echo(ev.Body(idd,Mad))):R(get,"{}"); } if(first){first=false;throw new IOException(G.Offline);} return code==200?R(200,"<html>"):R(code,"{}"); };
+    acc=Acc(tmp); add(cr.Save(f.Send,acc,ev,Mad)); add(cr.Save(f.Send,acc,ev2,Mad)); }
+  }
+  // Sense connexió abans d'enviar, amb i sense intent dubtós
+  foreach(bool before in new[]{false,true}){
+   var f=new Fake(); f.Do=(m,u,body)=>{throw new IOException(G.Offline);}; var cr=new EventCreator();
+   if(before) add(cr.Save(f.Send,Acc(tmp),ev,Mad));
+   var off=new GoogleAccount(tmp); off.Load();
+   add(cr.Save((m,u,fo,be)=>{if(u==G.TokenUrl)throw new IOException(G.Offline);return f.Send(m,u,fo,be);},off,ev,Mad));
+  }
+ }finally{try{Directory.Delete(tmp,true);}catch(Exception){}}
+ return all.ToList();
+}
 static void FormTests(){
  var wa=new System.Drawing.Rectangle(0,0,1920,1032);
  FormFits("crear 1080p 100%",1f,wa);
@@ -603,6 +633,27 @@ static void FormTests(){
   f.AllDay.Checked=true; var d=f.Current();
   T("crear: tot el dia",d.AllDay&&Json.Str(Json.Sub(Json.Obj(d.Body("abc",Mad)),"end"),"date")=="2026-12-24",true);
   f.StartDay.Box.Text="dia dolent"; T("crear: data que no s'entén",!f.StartDay.Commit()&&f.StartDay.Bad,true);
+ }
+ // Tots els missatges hi caben sencers
+ var msgs=AllMessages();
+ Console.WriteLine("   missatges diferents: "+msgs.Count+", el mes llarg de "+msgs.Max(x=>x.Length)+" caracters");
+ T("s'han recollit els missatges",msgs.Count>=25&&msgs.Contains(NewEventForm.Saving)&&msgs.Any(x=>x.StartsWith("Aquest esdeveniment ja s'havia creat")),true);
+ var scales=new[]{new{n="100%",k=1f,wa=new System.Drawing.Rectangle(0,0,1920,1032)},new{n="125%",k=1.25f,wa=new System.Drawing.Rectangle(0,0,1920,1020)},new{n="150%",k=1.5f,wa=new System.Drawing.Rectangle(0,0,1920,1008)}};
+ foreach(var sc in scales) using(var f=new NewEventForm(new Store(),new DateTime(2026,12,20),new DateTime(2026,12,16,10,20,0),System.Drawing.SystemIcons.Application,a=>a(),sc.k,sc.wa)){
+  IntPtr h=f.Handle; int h0=f.Height,area0=f.MsgArea.Height; var bad=new List<string>(); int tallest=0;
+  foreach(string m in msgs){ f.Say(m,true); if(!f.MessageFits()) bad.Add(m); tallest=Math.Max(tallest,f.MsgArea.Height); }
+  Console.WriteLine("   "+sc.n+": espai del missatge de "+area0+" a "+tallest+" px");
+  foreach(string m in bad) Console.WriteLine("     no hi cap: "+m);
+  T("tots els missatges hi caben sencers a "+sc.n,bad.Count==0,true);
+  T("l'espai creix amb els llargs a "+sc.n,tallest>area0,true);
+  f.Say("",false); T("i torna a la mida de sempre a "+sc.n,f.Height==h0&&f.MsgArea.Height==area0,true);
+ }
+ // Una pantalla molt petita: mai fora de l'area util (si cal, el missatge es desplaça)
+ using(var f=new NewEventForm(new Store(),new DateTime(2026,12,20),new DateTime(2026,12,16,10,20,0),System.Drawing.SystemIcons.Application,a=>a(),1.5f,new System.Drawing.Rectangle(0,0,1280,560))){
+  IntPtr h=f.Handle; bool inside=true; string longest=msgs.OrderByDescending(x=>x.Length).First();
+  foreach(string m in msgs){ f.Say(m,true); if(!new System.Drawing.Rectangle(0,0,1280,560).Contains(f.Bounds)) inside=false; }
+  f.Say(longest+" "+longest+" "+longest,true);
+  T("pantalla petita: mai fora de l'area util",inside&&new System.Drawing.Rectangle(0,0,1280,560).Contains(f.Bounds)&&f.SaveButton.Bottom<=f.ClientSize.Height,true);
  }
  // Escriure dates i hores amb el teclat
  DateTime dd; TimeSpan tt; DateTime today=new DateTime(2026,12,16);
