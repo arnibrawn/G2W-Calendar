@@ -14,12 +14,10 @@ Windows 11 shows the month when you click the clock, but not your events. With t
 - Moodle assignments show up in a different colour. An assignment due Thursday at 00:00 is shown on Wednesday at 24:00.
 - Uses your Windows colours and theme (light or dark).
 - Reads your Google Calendar directly from your Google account (optional), or from iCal links.
-- Creates events in your primary Google calendar, if you've connected your Google account.
+- Creates, edits and deletes events in your primary Google calendar, if you've connected your Google account.
 - Refreshes every 15 minutes and, when you're offline, shows the last saved copy.
 - A button opens Windows notifications, which used to come up with that same click.
 - Handles recurring events, exceptions, time zones and daylight saving time changes.
-
-You can create events from the app. To edit or delete one, open Google Calendar from the app for now: editing and deleting from the app is in development.
 
 ## Installation
 
@@ -59,6 +57,7 @@ Only one copy runs at a time: opening a test version closes the installed one, a
 | Refresh | Click "Actualitzat a les…" (Updated at…), or <kbd>F5</kbd> |
 | Reconnect Google | Click "Cal tornar a connectar Google" (Google needs reconnecting) |
 | New event | The **+** button, or <kbd>Ctrl</kbd> + <kbd>N</kbd> |
+| Edit or delete an event | Click it (Google events read through the API) |
 | Windows notifications | The bell, or <kbd>Win</kbd> + <kbd>N</kbd> |
 | Close | <kbd>Esc</kbd>, or click outside |
 
@@ -93,6 +92,54 @@ Saving doesn't freeze the window; the **Desar** (Save) button is disabled while 
 
 Once Google confirms it, the event shows up straight away, is saved to the local copy and the calendar opens on that day. A refresh that had already started before you created it doesn't make it disappear.
 
+## Editing and deleting events
+
+Click an event from your Google calendar (connected through the API) and the **Editar esdeveniment** (Edit event) window opens. Moodle events, the other calendar and events from the Google iCal link still open in the browser, as before.
+
+It's the same window as for creating events, with the same fields, checks and keyboard shortcuts (<kbd>Enter</kbd> on the **Obrir a Google Calendar** link opens it instead of saving), plus:
+
+- **Esborrar** (Delete), on the left, away from **Desar** (Save). It asks first, showing the title and the date, with **No** as the default answer.
+- **Obrir a Google Calendar** (Open in Google Calendar), to open the event in your browser.
+
+Only one New event or Edit event window can be open at a time.
+
+### Before you can edit
+
+The window opens straight away, but first the app reads the event from Google again, so it has the current details and version (etag). Until then nothing can be changed. If you're offline, the window says you can't edit it now and offers **Tornar a provar** (Try again). If the event no longer exists, the app says so and refreshes the calendar.
+
+The app only lets you edit an event if all of this is true; otherwise it explains why and offers **Obrir a Google Calendar**:
+
+- It's a normal event (`eventType` `default`): not a birthday, an event from Gmail, out of office, focus time or a working location.
+- Your own calendar is the organizer, it isn't a private copy of someone else's event and it isn't locked.
+- It has no guests. If the app can't tell whether it has guests, it treats it as if it had.
+
+To check this it only asks Google whether each guest is you (`attendees(self)`), never for names or email addresses, and none of that is saved to the local copy.
+
+### Recurring events
+
+Only the occurrence you clicked is changed or deleted, using its own instance ID. The window and the delete confirmation both say it only affects that day ("només aquest dia"). To change the whole series, use **Obrir a Google Calendar**.
+
+The app never sends a change or a deletion to the series itself: just before sending, it checks that the ID isn't the series ID (`recurringEventId`), and that the event it read doesn't have a `recurrence` rule. If either check fails, nothing is sent.
+
+### What it sends to Google
+
+- **Saving:** one `events.patch` request to that event, with `If-Match` (the etag it read) and `sendUpdates=none`. It only sends the fields you've changed, so the description, reminders, colour, video call and everything else stay as they were. If nothing has changed, it sends nothing. Clearing the title or the location removes them. Switching between all-day and timed sends `date` or `dateTime` and sets the other one to `null`, so an event never has both.
+- **Deleting:** one `events.delete` request with `If-Match` and `sendUpdates=none`. A 404 or 410 answer means it was already gone.
+
+### When something goes wrong
+
+Saving and deleting don't freeze the window, and the buttons are disabled while one of them is running. Nothing is retried automatically, except once when the access token has to be renewed.
+
+- **The event changed somewhere else (412) while you were saving:** the app reads it again. If Google already has your changes, they count as saved. Otherwise nothing is saved, your text stays in the window, the message says which fields Google changed (for example "Ha canviat: data i hora", without showing their content) and you choose:
+  - **Usar la de Google** (Use Google's version) loads the new version into the window, discarding your changes.
+  - **Desar la meva** (Save mine) applies on top of Google's new version only the fields you changed since you opened the window, and leaves the rest as Google has it. Start, end and all-day count as one block, so you never get a mix of your dates and Google's. If it changes again in the meantime, you get the same choice again.
+
+  It never overwrites anything silently.
+- **The event changed somewhere else while you were deleting:** nothing is deleted. The app asks again, showing the new details.
+- **The connection drops:** the app doesn't say it was saved or deleted, or that it wasn't, until Google confirms it. Your text stays in the window. The next time you save or delete, it reads the event first to see whether the earlier attempt worked. If you close the window without knowing, it warns you and refreshes the calendar.
+
+Once Google confirms the change, it shows up straight away, the local copy is updated and the calendar opens on that day. A refresh that had already started doesn't undo the change or bring back a deleted event.
+
 ## Connecting Google Calendar
 
 Instead of the iCal link, the app can read your **primary** Google calendar through the Google Calendar API. It's optional.
@@ -109,8 +156,8 @@ While Google is connected:
 - It replaces the Google iCal link, so nothing shows up twice. The iCal link stays saved and is used again if you disconnect.
 - It loads from one year ago to two years ahead, and downloads any other month when you go to it. It refreshes every 15 minutes, like the other calendars.
 - It shows all-day and multi-day events, time zones, events without a title (as "(sense títol)") and each occurrence of recurring events. Cancelled events and working location entries aren't shown.
-- For each event it keeps its ID, etag, recurring event ID and link, which will be needed to edit it.
-- You can [create events](#creating-events) in it.
+- For each event it keeps its ID, etag, recurring event ID and link.
+- You can [create](#creating-events), [edit and delete](#editing-and-deleting-events) events in it.
 - If the permission has expired or has been revoked, the app keeps showing the last copy and says **Cal tornar a connectar Google** (Google needs reconnecting). If you're just offline, it says **Google: No hi ha connexió** (No connection) instead.
 
 Moodle and the other calendar keep working through their iCal links.
@@ -119,7 +166,7 @@ Moodle and the other calendar keep working through their iCal links.
 
 ### The permission it asks for
 
-Only one: `https://www.googleapis.com/auth/calendar.events.owned` (*See, create, change and delete events on Google calendars you own*). If you untick it on Google's consent screen, the app doesn't connect. The app reads and creates events with it; editing and deleting, still in development, will use the same permission. It doesn't ask for your email, contacts or anything else: the account name shown in the settings is the name of your primary calendar.
+Only one: `https://www.googleapis.com/auth/calendar.events.owned` (*See, create, change and delete events on Google calendars you own*). If you untick it on Google's consent screen, the app doesn't connect. The app reads, creates, edits and deletes events with it. It doesn't ask for your email, contacts or anything else: the account name shown in the settings is the name of your primary calendar.
 
 ### Registering your own Google Cloud client
 
@@ -180,7 +227,8 @@ C# 5 with Windows Forms, no dependencies: it builds with the `csc.exe` that ship
 | `src/Google.cs` | Google connection: OAuth with PKCE, local port, tokens and encrypted files |
 | `src/GoogleCal.cs` | Reading the primary calendar with the API, and its local copy |
 | `src/NewEvent.cs` | Creating events: the request sent to Google, the event ID and safe retries |
-| `src/NewEventForm.cs` | The New event window |
+| `src/EditEvent.cs` | Editing and deleting events: what can be edited, `If-Match`, conflicts and never touching a whole series |
+| `src/NewEventForm.cs` | The New event and Edit event window |
 | `src/Pickers.cs` | Text, date and time fields in the app's colours |
 | `src/Store.cs` | Downloading, local copy and choosing between Google and iCal |
 | `src/Flyout.cs` | The calendar window |
@@ -189,7 +237,7 @@ C# 5 with Windows Forms, no dependencies: it builds with the `csc.exe` that ship
 | `src/Theme.cs` | Windows colours, system functions and Catalan strings |
 | `src/App.cs` | Icon, shortcut and updates |
 | `src/Install.cs` | Installed version or test version, and their separate data |
-| `tests/Proves.cs` | Tests for the parser, the clock, the installed/test versions, the Google connection and creating events, with made-up data and without connecting to Google (`provar.bat`) |
+| `tests/Proves.cs` | Tests for the parser, the clock, the installed/test versions, the Google connection and creating, editing and deleting events, with made-up data and without connecting to Google (`provar.bat`) |
 | `installar.bat` | Builds and installs the app |
 | `compilar.bat` | Builds a test version in the code folder |
 

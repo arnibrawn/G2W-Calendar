@@ -82,6 +82,7 @@ namespace CalendariBarra
             fly.RefreshWanted += delegate { Refresh(); };
             fly.RangeShown += Extend;
             fly.NewWanted += delegate { NewEvent(fly.Selected); };
+            fly.EditWanted += EditEvent;
 
             var menu = new ContextMenuStrip();
             menu.Items.Add("Obrir el calendari", null, delegate { Show(); });
@@ -268,17 +269,43 @@ namespace CalendariBarra
                 return;
             }
             creating = new NewEventForm(store, day, appIcon, Post);
-            creating.EventCreated += delegate(Dictionary<string, object> item, int epoch)
+            Wire(creating);
+            creating.Show(); creating.Activate(); Win.ToFront(creating.Handle);
+        }
+
+        /// <summary>Obre un esdeveniment de Google per editar-lo o esborrar-lo. Comparteix lloc amb la de crear: només una a la vegada.</summary>
+        void EditEvent(Occ o)
+        {
+            fly.Dismiss();
+            if (creating != null) { creating.Activate(); return; }
+            creating = new NewEventForm(store, o, appIcon, Post);
+            Wire(creating);
+            creating.Show(); creating.Activate(); Win.ToFront(creating.Handle);
+            creating.StartLoad(); // la torna a llegir de Google sense bloquejar la finestra
+        }
+
+        /// <summary>El que Google ha confirmat es mostra de seguida i es desa a la còpia local; després s'obre el calendari en aquell dia.</summary>
+        void Wire(NewEventForm f)
+        {
+            Action<Dictionary<string, object>, int> shown = delegate(Dictionary<string, object> item, int epoch)
             {
                 DateTime? d = store.AddGoogle(item, epoch);
                 fly.Reload();
                 if (d.HasValue) Post(delegate { Show(Cursor.Position, d.Value); }); // quan la finestra ja s'ha tancat
             };
-            creating.EventFound += delegate(Dictionary<string, object> item, int epoch) { store.AddGoogle(item, epoch); fly.Reload(); };
-            creating.ReconnectWanted += delegate { OpenSettings(); };
-            creating.RefreshWanted += delegate { Refresh(); };
-            creating.FormClosed += delegate { creating = null; };
-            creating.Show(); creating.Activate(); Win.ToFront(creating.Handle);
+            f.EventCreated += shown;
+            f.EventSaved += shown;
+            f.EventFound += delegate(Dictionary<string, object> item, int epoch) { store.AddGoogle(item, epoch); fly.Reload(); };
+            f.EventDeleted += delegate(string id, DateTime day, int epoch)
+            {
+                store.RemoveGoogle(id, epoch);
+                fly.Reload();
+                Post(delegate { Show(Cursor.Position, day); });
+            };
+            f.EventGone += delegate(string id, int epoch) { store.RemoveGoogle(id, epoch); fly.Reload(); Refresh(); };
+            f.ReconnectWanted += delegate { OpenSettings(); };
+            f.RefreshWanted += delegate { Refresh(); };
+            f.FormClosed += delegate { if (creating == f) creating = null; };
         }
 
         void DayIcon()

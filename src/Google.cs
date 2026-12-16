@@ -195,10 +195,16 @@ namespace CalendariBarra
     /// <summary>Una petició HTTP. Es pot substituir a les proves.</summary>
     public delegate HttpReply HttpSend(string method, string url, string form, string bearer);
 
+    /// <summary>Una petició a l'API que pot portar If-Match (l'etag que ha de tenir l'esdeveniment). Es pot substituir a les proves.</summary>
+    public delegate HttpReply ApiSend(string method, string url, string body, string bearer, string ifMatch);
+
     public static class GoogleHttp
     {
         /// <summary>Petició real a Google. Sense connexió: IOException("No hi ha connexió").</summary>
-        public static HttpReply Send(string method, string url, string form, string bearer)
+        public static HttpReply Send(string method, string url, string form, string bearer) { return Send(method, url, form, bearer, null); }
+
+        /// <summary>Com Send, amb If-Match si <paramref name="ifMatch"/> no és null (Google respon 412 si l'etag ja no és aquest).</summary>
+        public static HttpReply Send(string method, string url, string form, string bearer, string ifMatch)
         {
             if (!G.Allowed(url)) throw new InvalidOperationException("Adreça no permesa.");
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
@@ -208,6 +214,7 @@ namespace CalendariBarra
             rq.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
             rq.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
             if (bearer != null) rq.Headers[HttpRequestHeader.Authorization] = "Bearer " + bearer;
+            if (ifMatch != null) rq.Headers[HttpRequestHeader.IfMatch] = ifMatch;
             try
             {
                 if (form != null)
@@ -371,15 +378,22 @@ namespace CalendariBarra
         /// </summary>
         public HttpReply Call(HttpSend http, string method, string url, string body, ref bool sent)
         {
-            string token = AccessToken(http, false);
+            return Call(delegate(string m, string u, string b, string t, string im) { return http(m, u, b, t); }, method, url, body, null, ref sent);
+        }
+
+        /// <summary>Com l'altre Call, amb If-Match si <paramref name="ifMatch"/> no és null.</summary>
+        public HttpReply Call(ApiSend http, string method, string url, string body, string ifMatch, ref bool sent)
+        {
+            HttpSend plain = delegate(string m, string u, string f, string t) { return http(m, u, f, t, null); };
+            string token = AccessToken(plain, false);
             sent = true;
-            HttpReply r = http(method, url, body, token);
+            HttpReply r = http(method, url, body, token, ifMatch);
             if (r.Status == 401)
             {
                 sent = false; // amb un 401 Google no n'ha fet res
-                token = AccessToken(http, true);
+                token = AccessToken(plain, true);
                 sent = true;
-                r = http(method, url, body, token);
+                r = http(method, url, body, token, ifMatch);
             }
             string b = r.Body ?? "";
             if (r.Status == 401 || (r.Status == 403 && (b.IndexOf("insufficientPermissions", StringComparison.Ordinal) >= 0 || b.IndexOf("ACCESS_TOKEN_SCOPE_INSUFFICIENT", StringComparison.Ordinal) >= 0)))
