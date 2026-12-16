@@ -306,7 +306,7 @@ namespace CalendariBarra
             lock (gate)
             {
                 if (refresh == null || string.IsNullOrEmpty(name) || name == Account) return;
-                Account = name; SaveToken();
+                Account = name; TrySaveToken();
             }
         }
 
@@ -316,6 +316,9 @@ namespace CalendariBarra
             d["refresh_token"] = refresh; if (Account != null) d["account"] = Account;
             Vault.Write(folder, TokenFile, Json.Write(d));
         }
+
+        /// <summary>Si no es pot desar, es queda a la memòria: l'error de fitxer (amb camins personals) no ha d'arribar a la pantalla.</summary>
+        void TrySaveToken() { try { SaveToken(); } catch (Exception) { } }
 
         /// <summary>Esborra el token del disc i de la memòria. Retorna el refresh token per si s'ha de revocar.</summary>
         public string Forget()
@@ -363,7 +366,7 @@ namespace CalendariBarra
             {
                 if (refresh != r) throw new GoogleAuthException(); // s'ha desconnectat mentrestant
                 access = t.Access; accessUntil = t.ExpiresUtc;
-                if (!string.IsNullOrEmpty(t.Refresh) && t.Refresh != refresh) { refresh = t.Refresh; SaveToken(); }
+                if (!string.IsNullOrEmpty(t.Refresh) && t.Refresh != refresh) { refresh = t.Refresh; TrySaveToken(); }
                 return access;
             }
         }

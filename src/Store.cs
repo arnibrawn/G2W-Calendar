@@ -221,7 +221,7 @@ namespace CalendariBarra
             {
                 string text = Download(url);
                 Calendar c = Calendar.Parse(text);
-                Write(key + ".cau", text);
+                try { Write(key + ".cau", text); } catch (Exception) { } // sense còpia, però es veu igual (i l'error de fitxer porta camins personals)
                 return c;
             }
             catch (FormatException ex) { error = ex.Message; }
