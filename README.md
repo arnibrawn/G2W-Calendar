@@ -96,7 +96,7 @@ Once Google confirms it, the event shows up straight away, is saved to the local
 
 Click an event from your Google calendar (connected through the API) and the **Editar esdeveniment** (Edit event) window opens. Moodle events, the other calendar and events from the Google iCal link still open in the browser, as before.
 
-It's the same window as for creating events, with the same fields, checks and keyboard shortcuts, plus:
+It's the same window as for creating events, with the same fields, checks and keyboard shortcuts (<kbd>Enter</kbd> on the **Obrir a Google Calendar** link opens it instead of saving), plus:
 
 - **Esborrar** (Delete), on the left, away from **Desar** (Save). It asks first, showing the title and the date, with **No** as the default answer.
 - **Obrir a Google Calendar** (Open in Google Calendar), to open the event in your browser.
@@ -130,7 +130,11 @@ The app never sends a change or a deletion to the series itself: just before sen
 
 Saving and deleting don't freeze the window, and the buttons are disabled while one of them is running. Nothing is retried automatically, except once when the access token has to be renewed.
 
-- **The event changed somewhere else (412) while you were saving:** the app reads it again. If Google already has your changes, they count as saved. Otherwise nothing is saved, your text stays in the window and you choose: **Usar la de Google** (Use Google's version) or **Desar la meva** (Save mine). It never overwrites anything silently.
+- **The event changed somewhere else (412) while you were saving:** the app reads it again. If Google already has your changes, they count as saved. Otherwise nothing is saved, your text stays in the window, the message says which fields Google changed (for example "Ha canviat: data i hora", without showing their content) and you choose:
+  - **Usar la de Google** (Use Google's version) loads the new version into the window, discarding your changes.
+  - **Desar la meva** (Save mine) applies on top of Google's new version only the fields you changed since you opened the window, and leaves the rest as Google has it. Start, end and all-day count as one block, so you never get a mix of your dates and Google's. If it changes again in the meantime, you get the same choice again.
+
+  It never overwrites anything silently.
 - **The event changed somewhere else while you were deleting:** nothing is deleted. The app asks again, showing the new details.
 - **The connection drops:** the app doesn't say it was saved or deleted, or that it wasn't, until Google confirms it. Your text stays in the window. The next time you save or delete, it reads the event first to see whether the earlier attempt worked. If you close the window without knowing, it warns you and refreshes the calendar.
 
