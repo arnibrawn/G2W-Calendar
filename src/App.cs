@@ -11,8 +11,8 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("Calendari a la barra")]
-[assembly: AssemblyProduct("Calendari a la barra")]
+[assembly: AssemblyTitle("TaskbarCal")]
+[assembly: AssemblyProduct("TaskbarCal")]
 [assembly: AssemblyVersion("1.1.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 // Les DLL de Windows (DllImport) només es carreguen de System32, mai de la carpeta de l'exe ni de la carpeta actual
@@ -99,8 +99,8 @@ namespace TaskbarCal
             menu.Items.Add("Actualitzar ara", null, delegate { Refresh(); });
             menu.Items.Add("Configuració…", null, delegate { OpenSettings(); });
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Tancar", null, delegate { Quit(); });
-            tray = new NotifyIcon { ContextMenuStrip = menu, Text = "Calendari" + Install.Tag };
+            menu.Items.Add("Tancar TaskbarCal", null, delegate { Quit(); });
+            tray = new NotifyIcon { ContextMenuStrip = menu, Text = "TaskbarCal" + Install.Tag };
             DayIcon(); tray.Visible = true;
             tray.MouseClick += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Toggle(); };
 
@@ -340,7 +340,7 @@ namespace TaskbarCal
                 if (Win.IsWindows) Win.DestroyIcon(h);
                 if (old != null) old.Dispose();
             }
-            tray.Text = Cat.Up(Cat.Day(iconDay)) + Install.Tag;
+            tray.Text = "TaskbarCal · " + Cat.Up(Cat.Day(iconDay)) + Install.Tag; // com a molt 63 caràcters
         }
 
         void Quit() { tray.Visible = false; tick.Stop(); key.Dispose(); clock.Dispose(); SystemEvents.DisplaySettingsChanged -= Moved; SystemEvents.PowerModeChanged -= Resumed; ExitThread(); }
@@ -375,7 +375,7 @@ namespace TaskbarCal
         public event EventHandler Pressed; public readonly bool Ok;
         public HotKey()
         {
-            CreateHandle(new CreateParams { Caption = "CalendariBarra.Drecera" });
+            CreateHandle(new CreateParams { Caption = "TaskbarCal.Drecera" });
             try { Ok = Win.IsWindows && Win.RegisterHotKey(Handle, 1, 0x4000 | 2 | 1, 0x43); } catch (Exception) { }
         }
         protected override void WndProc(ref Message m) { if (m.Msg == 0x312 && Pressed != null) Pressed(this, EventArgs.Empty); base.WndProc(ref m); }

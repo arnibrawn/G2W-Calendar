@@ -47,6 +47,8 @@ namespace TaskbarCal
     /// <summary>Fitxers xifrats amb l'usuari de Windows (DPAPI).</summary>
     public static class Vault
     {
+        // No s'ha de canviar mai, tot i que l'app ara es diu TaskbarCal: és la sal amb què s'han xifrat les dades
+        // que ja hi ha a cada ordinador. Amb una altra, aquests fitxers ja no es podrien llegir. Ho comprova una prova.
         static readonly byte[] Salt = Encoding.UTF8.GetBytes("CalendariBarra/1");
 
         public static string Read(string folder, string name)
@@ -81,6 +83,7 @@ namespace TaskbarCal
         public const string Scope = "https://www.googleapis.com/auth/calendar.events.owned";
         public const string Reconnect = "Cal tornar a connectar Google";
         public const string Offline = "No hi ha connexió";
+        public const string UserAgent = "TaskbarCal/1.0";
         static readonly string[] Hosts = { "oauth2.googleapis.com", "www.googleapis.com" };
 
         /// <summary>Només es parla amb Google, i sempre per https.</summary>
@@ -210,7 +213,7 @@ namespace TaskbarCal
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             var rq = (HttpWebRequest)WebRequest.Create(url);
             rq.Method = method; rq.Timeout = 30000; rq.ReadWriteTimeout = 30000;
-            rq.UserAgent = "CalendariBarra/1.0"; rq.Accept = "application/json"; rq.AllowAutoRedirect = false;
+            rq.UserAgent = G.UserAgent; rq.Accept = "application/json"; rq.AllowAutoRedirect = false;
             rq.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
             rq.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
             if (bearer != null) rq.Headers[HttpRequestHeader.Authorization] = "Bearer " + bearer;
@@ -433,7 +436,7 @@ namespace TaskbarCal
     public class GoogleLogin
     {
         public static readonly TimeSpan Limit = TimeSpan.FromMinutes(5);
-        public const string BadStatePage = "Aquesta resposta no correspon a la connexió que s'està fent. G2W Calendar continua esperant la de Google.";
+        public const string BadStatePage = "Aquesta resposta no correspon a la connexió que s'està fent. TaskbarCal continua esperant la de Google.";
 
         /// <summary>Es crida un sol cop, des d'un altre fil. Si ha anat bé, Result té els tokens; si no, Error diu per què.</summary>
         public event Action<GoogleLogin> Finished;
@@ -519,7 +522,7 @@ namespace TaskbarCal
                         else if (kind == Reply.Failed) Error = "Google no ha pogut completar la connexió.";
                         else Exchange(code);
                         if (cancelled && Result != null) { Result = null; Error = "S'ha cancel·lat la connexió."; }
-                        Page(c, 200, Result != null ? "Ja està connectat. Pots tancar aquesta pestanya i tornar a G2W Calendar." : Error);
+                        Page(c, 200, Result != null ? "Ja està connectat. Pots tancar aquesta pestanya i tornar a TaskbarCal." : Error);
                         break;
                     }
                 }
@@ -624,8 +627,8 @@ namespace TaskbarCal
         {
             try
             {
-                string html = "<!DOCTYPE html><html lang=\"ca\"><head><meta charset=\"utf-8\"><title>G2W Calendar</title></head>" +
-                    "<body style=\"font:16px 'Segoe UI',sans-serif;margin:48px\"><h1>G2W Calendar</h1><p>" + WebUtilityEncode(text) + "</p></body></html>";
+                string html = "<!DOCTYPE html><html lang=\"ca\"><head><meta charset=\"utf-8\"><title>TaskbarCal</title></head>" +
+                    "<body style=\"font:16px 'Segoe UI',sans-serif;margin:48px\"><h1>TaskbarCal</h1><p>" + WebUtilityEncode(text) + "</p></body></html>";
                 byte[] body = Encoding.UTF8.GetBytes(html);
                 string head = "HTTP/1.1 " + status + (status == 200 ? " OK" : status == 400 ? " Bad Request" : " Not Found") + "\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: " + body.Length +
                     "\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n";

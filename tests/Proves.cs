@@ -51,7 +51,10 @@ static void Main(){
  T("dades prova",Install.DataFolder(L,true)==L+@"\CalendariBarra-prova"&&Install.RegKey(true)==@"Software\CalendariBarra-prova",true);
  T("proves.exe es de prova",Install.Test&&Install.Tag==" (prova)"&&Store.Folder==Install.DataFolder(Install.Local,true),true);
  T("prova sense inici automatic",App.AutoStart,false);
- string tmp=Path.Combine(Path.GetTempPath(),"G2W-proves-"+Guid.NewGuid().ToString("N")),bona=Path.Combine(tmp,"bona"),prova=Path.Combine(tmp,"prova");
+ int longest=0; for(DateTime d=new DateTime(2026,1,1);d.Year==2026;d=d.AddDays(1)) longest=Math.Max(longest,("TaskbarCal · "+Cat.Up(Cat.Day(d))+" (prova)").Length);
+ T("el text de la icona hi cap ("+longest+" de 63)",longest<=63,true);
+ T("user-agent amb el nom nou",G.UserAgent=="TaskbarCal/1.0",true);
+ string tmp=Path.Combine(Path.GetTempPath(),"TaskbarCal-proves-"+Guid.NewGuid().ToString("N")),bona=Path.Combine(tmp,"bona"),prova=Path.Combine(tmp,"prova");
  try{
   Directory.CreateDirectory(bona);
   File.WriteAllText(Path.Combine(bona,"google.url"),"g");File.WriteAllText(Path.Combine(bona,"google.cau"),"c");File.WriteAllText(Path.Combine(bona,"moodle.url.tmp"),"t");
@@ -214,8 +217,16 @@ static void Google(){
  T("codi rebutjat",ts==null&&!badClient&&err!=null,true);
  T("scope entre altres",TokenSet.HasScope("openid "+G.Scope)&&!TokenSet.HasScope(G.Scope+".readonly")&&!TokenSet.HasScope(null),true);
 
- string tmp=Path.Combine(Path.GetTempPath(),"G2W-proves-"+Guid.NewGuid().ToString("N"));
+ string tmp=Path.Combine(Path.GetTempPath(),"TaskbarCal-proves-"+Guid.NewGuid().ToString("N"));
  try{
+  // La sal de DPAPI no pot canviar: les dades que ja hi ha xifrades amb el nom antic s'han de poder continuar llegint
+  var salt=System.Text.Encoding.UTF8.GetBytes("CalendariBarra/1");
+  Directory.CreateDirectory(tmp);
+  File.WriteAllBytes(Path.Combine(tmp,"antic.url"),System.Security.Cryptography.ProtectedData.Protect(System.Text.Encoding.UTF8.GetBytes("https://exemple.invalid/a.ics"),salt,System.Security.Cryptography.DataProtectionScope.CurrentUser));
+  T("sal: llegeix el que es va xifrar amb CalendariBarra/1",Vault.Read(tmp,"antic.url")=="https://exemple.invalid/a.ics",true);
+  Vault.Write(tmp,"nou.url","dada inventada");
+  T("sal: el que es xifra ara es llegeix amb CalendariBarra/1",System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(File.ReadAllBytes(Path.Combine(tmp,"nou.url")),salt,System.Security.Cryptography.DataProtectionScope.CurrentUser))=="dada inventada",true);
+  Vault.Delete(tmp,"antic.url"); Vault.Delete(tmp,"nou.url");
   // Token caducat: es renova sol; si el permís s'ha revocat, cal tornar a connectar
   var acc=new GoogleAccount(tmp); acc.SaveClient(gc);
   acc.Accept(new TokenSet{Access="vell",Refresh="1//r",Scope=G.Scope,ExpiresUtc=DateTime.UtcNow.AddMinutes(-5)});
@@ -522,7 +533,7 @@ static void Creating(){
  T("id uuid hexadecimal minuscul",System.Text.RegularExpressions.Regex.IsMatch(id0,"^[0-9a-f]{32}$")&&new EventCreator().Id!=id0,true);
  T("adreca d'insert",EventCreator.InsertUrl.StartsWith(G.EventsUrl+"?")&&EventCreator.InsertUrl.Contains("sendUpdates=none")&&G.Allowed(EventCreator.InsertUrl)&&G.Allowed(EventCreator.ItemUrl(id0))&&EventCreator.ItemUrl(id0).StartsWith(G.EventsUrl+"/"+id0+"?"),true);
 
- string tmp=Path.Combine(Path.GetTempPath(),"G2W-proves-"+Guid.NewGuid().ToString("N"));
+ string tmp=Path.Combine(Path.GetTempPath(),"TaskbarCal-proves-"+Guid.NewGuid().ToString("N"));
  try{
   Draft ev=D(weird,"2026-12-16 10:00","2026-12-16 11:00"); SaveResult r;
   // Tot bé
@@ -674,7 +685,7 @@ static void FormFits(string n,float k,System.Drawing.Rectangle wa){
 // Tots els missatges que pot donar EventCreator: cada codi de Google, amb i sense un intent dubtós abans, i els textos fixos de la finestra
 static List<string> AllMessages(){
  var all=new HashSet<string>(NewEventForm.Texts);
- string tmp=Path.Combine(Path.GetTempPath(),"G2W-proves-"+Guid.NewGuid().ToString("N"));
+ string tmp=Path.Combine(Path.GetTempPath(),"TaskbarCal-proves-"+Guid.NewGuid().ToString("N"));
  try{
   Draft ev=D("x","2026-12-16 10:00","2026-12-16 11:00"),ev2=D("y","2026-12-16 10:00","2026-12-16 11:00");
   Action<SaveResult> add=r=>{if(r!=null&&r.Message!=null)all.Add(r.Message);};
@@ -845,7 +856,7 @@ static void Editing(){
  T("no editable: bloquejat i copia privada",why(",\"locked\":true")==EventEditor.Locked&&why(",\"privateCopy\":true")==EventEditor.PrivateCopy,true);
  T("no editable: la serie",why(",\"recurrence\":[\"RRULE:FREQ=WEEKLY\"]")==EventEditor.Series,true);
 
- string tmp=Path.Combine(Path.GetTempPath(),"G2W-proves-"+Guid.NewGuid().ToString("N"));
+ string tmp=Path.Combine(Path.GetTempPath(),"TaskbarCal-proves-"+Guid.NewGuid().ToString("N"));
  try{
   var acc=Acc(tmp); EditResult r; EventEditor ed; GServer s; int w;
   // Llegir abans d'editar
@@ -1034,7 +1045,7 @@ static void Editing(){
 // Tots els missatges que pot donar EventEditor amb cada codi de Google, amb i sense un intent dubtos abans
 static List<string> EditMessages(){
  var all=new HashSet<string>(NewEventForm.EditTexts); foreach(string x in EventEditor.Reasons)all.Add(x); foreach(string x in EventEditor.ConflictTexts())all.Add(x);
- string tmp=Path.Combine(Path.GetTempPath(),"G2W-proves-"+Guid.NewGuid().ToString("N"));
+ string tmp=Path.Combine(Path.GetTempPath(),"TaskbarCal-proves-"+Guid.NewGuid().ToString("N"));
  try{
   Action<EditResult> add=r=>{if(r!=null&&r.Message!=null)all.Add(r.Message);};
   int[] codes={200,204,400,401,403,404,408,409,410,412,429,500,502,503,504,599};
@@ -1066,7 +1077,7 @@ static NewEventForm EditForm(Store st,Occ o,float k,System.Drawing.Rectangle wa,
 static Occ OccOf(string json){var g=GEvent.From(Item(json));return new Occ{Source=0,Id=g.Id,RecurringId=g.RecurringId,Etag=g.Etag,Link=g.Link,Title=g.Title,Sub=g.Location,AllDay=g.AllDay,Start=g.AllDay?g.Start:GEvent.Local(g.Start),End=g.AllDay?g.End:GEvent.Local(g.End)};}
 static void EditFormTests(){
  var wa=new System.Drawing.Rectangle(0,0,1920,1032);
- string tmp=Path.Combine(Path.GetTempPath(),"G2W-proves-"+Guid.NewGuid().ToString("N"));
+ string tmp=Path.Combine(Path.GetTempPath(),"TaskbarCal-proves-"+Guid.NewGuid().ToString("N"));
  try{
   var acc=Acc(tmp); var st=new Store(); GServer s; string asked=null;
   string inst="rep_20261219T090000Z", rj=Ev(inst,",\"recurringEventId\":\"rep\"").Replace("2026-12-16","2026-12-19");

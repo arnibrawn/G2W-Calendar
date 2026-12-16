@@ -165,7 +165,7 @@ namespace TaskbarCal
                 {
                     var rq = (HttpWebRequest)WebRequest.Create(u);
                     rq.Timeout = 25000; rq.ReadWriteTimeout = 25000;
-                    rq.UserAgent = "CalendariBarra/1.0"; rq.AllowAutoRedirect = false;
+                    rq.UserAgent = G.UserAgent; rq.AllowAutoRedirect = false;
                     rq.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
                     rq.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
                     using (var rs = (HttpWebResponse)rq.GetResponse())
