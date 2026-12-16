@@ -1,6 +1,6 @@
-# GC2WC · Google Calendar to Windows Calendar
+# G2W Calendar · Google to Windows Calendar
 
-El teu Google Calendar (i les entregues del Moodle) en un calendari com el de Windows 11: cliques l'hora i s'obre.
+El teu Google Calendar en un calendari com el de Windows 11: cliques l'hora i s'obre.
 
 ![Captura amb dades de prova](docs/captura.png)
 
