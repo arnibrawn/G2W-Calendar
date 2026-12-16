@@ -318,7 +318,7 @@ namespace CalendariBarra
             Rectangle hr = Rectangle.Intersect(r, clip);
             if (hr.Height > 0) Put(hr, id, delegate
             {
-                Win.Open(string.IsNullOrEmpty(o.Link) ? "https://calendar.google.com/calendar/r/day/" + d.Year + "/" + d.Month + "/" + d.Day + gu : o.Link);
+                Win.Open(string.IsNullOrEmpty(o.Link) ? "https://calendar.google.com/calendar/r/day/" + d.Year + "/" + d.Month + "/" + d.Day + gu : store.LinkFor(o));
                 Dismiss();
             });
             return y + h + S(2);

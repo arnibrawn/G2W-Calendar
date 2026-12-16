@@ -201,6 +201,39 @@ namespace CalendariBarra
             return name != null && name.IndexOf('@') > 0 && !name.EndsWith("calendar.google.com") ? "?authuser=" + Uri.EscapeDataString(name.Trim()) : "";
         }
 
+        /// <summary>L'enllaç que s'obre en clicar un esdeveniment. Els de Google porten el compte connectat; els altres, tal qual.</summary>
+        public string LinkFor(Occ o) { return LinkFor(o, Google.Connected, Google.Account); }
+
+        public static string LinkFor(Occ o, bool googleConnected, string account)
+        {
+            // Només els de l'API de Google (font 0 i amb id); el Moodle i el tercer calendari no
+            if (o.Source == 0 && o.Id != null && googleConnected) return WithAuthUser(o.Link, account);
+            return o.Link;
+        }
+
+        /// <summary>
+        /// Afegeix authuser=compte a un enllaç de Google perquè s'obri amb el compte correcte.
+        /// Conserva els paràmetres i el fragment que ja tingui; si ja porta authuser o no se sap el compte, no el toca.
+        /// </summary>
+        public static string WithAuthUser(string link, string account)
+        {
+            if (string.IsNullOrEmpty(link) || string.IsNullOrEmpty(account)) return link;
+            account = account.Trim();
+            if (account.IndexOf('@') <= 0 || account.EndsWith("calendar.google.com", StringComparison.OrdinalIgnoreCase)) return link;
+            Uri u;
+            if (!Uri.TryCreate(link, UriKind.Absolute, out u) || u.Scheme != Uri.UriSchemeHttps) return link;
+            string host = u.Host.ToLowerInvariant();
+            if (host != "google.com" && !host.EndsWith(".google.com", StringComparison.Ordinal)) return link;
+            int hash = link.IndexOf('#');
+            string main = hash < 0 ? link : link.Substring(0, hash), frag = hash < 0 ? "" : link.Substring(hash);
+            int q = main.IndexOf('?');
+            if (q >= 0)
+                foreach (string p in main.Substring(q + 1).Split('&'))
+                    if (p.Equals("authuser", StringComparison.OrdinalIgnoreCase) || p.StartsWith("authuser=", StringComparison.OrdinalIgnoreCase)) return link;
+            string sep = q < 0 ? "?" : main.EndsWith("?") || main.EndsWith("&") ? "" : "&";
+            return main + sep + "authuser=" + Uri.EscapeDataString(account) + frag;
+        }
+
         static string Read(string name) { return Vault.Read(Folder, name); }
         static void Write(string name, string text) { Vault.Write(Folder, name, text); }
         static void Delete(string name) { Vault.Delete(Folder, name); }

@@ -258,6 +258,25 @@ static void Google(){
  DateTime wa2,wb2; GoogleCal.Window(new DateTime(2026,12,16),out wa2,out wb2);
  T("finestra d'un any enrere a dos endavant",wa2==new DateTime(2025,12,15,23,0,0)&&wb2==new DateTime(2028,12,15,23,0,0),true);
 
+ // authuser als enllacos de Google
+ string A="usuari@example.com",ev="https://www.google.com/calendar/event?eid=abc123";
+ T("authuser afegit",Store.WithAuthUser(ev,A)==ev+"&authuser=usuari%40example.com",true);
+ T("authuser sense parametres",Store.WithAuthUser("https://calendar.google.com/calendar/r",A)=="https://calendar.google.com/calendar/r?authuser=usuari%40example.com",true);
+ T("authuser conserva parametres i fragment",Store.WithAuthUser("https://www.google.com/calendar/event?eid=x&ctz=Europe/Madrid#top",A)=="https://www.google.com/calendar/event?eid=x&ctz=Europe/Madrid&authuser=usuari%40example.com#top",true);
+ T("authuser ja hi es",Store.WithAuthUser(ev+"&authuser=1",A)==ev+"&authuser=1"&&Store.WithAuthUser("https://www.google.com/calendar/event?AuthUser=altre@example.com&eid=x",A)=="https://www.google.com/calendar/event?AuthUser=altre@example.com&eid=x",true);
+ T("authuser acabat en ?",Store.WithAuthUser("https://www.google.com/calendar/event?",A)=="https://www.google.com/calendar/event?authuser=usuari%40example.com",true);
+ T("authuser escapa el compte",Store.WithAuthUser(ev,"nom+etiqueta@example.com")==ev+"&authuser=nom%2Betiqueta%40example.com",true);
+ T("sense compte no el toca",Store.WithAuthUser(ev,null)==ev&&Store.WithAuthUser(ev,"")==ev&&Store.WithAuthUser(ev,"no es un correu")==ev,true);
+ T("calendari no principal no",Store.WithAuthUser(ev,"abc@group.calendar.google.com")==ev,true);
+ T("fora de google no",Store.WithAuthUser("https://moodle.example.com/calendar/view.php?view=day",A)=="https://moodle.example.com/calendar/view.php?view=day"&&Store.WithAuthUser("https://google.com.example.com/x",A)=="https://google.com.example.com/x"&&Store.WithAuthUser("http://www.google.com/calendar/event?eid=x",A)=="http://www.google.com/calendar/event?eid=x",true);
+ T("enllac buit",Store.WithAuthUser(null,A)==null&&Store.WithAuthUser("",A)=="",true);
+ var og=new Occ{Source=0,Id="e1",Link=ev};
+ T("esdeveniment de google",Store.LinkFor(og,true,A)==ev+"&authuser=usuari%40example.com",true);
+ T("google sense compte conegut",Store.LinkFor(og,true,null)==ev,true);
+ T("google desconnectat (ical)",Store.LinkFor(new Occ{Source=0,Link=ev},false,A)==ev&&Store.LinkFor(new Occ{Source=0,Link=ev},true,A)==ev,true);
+ T("moodle no",Store.LinkFor(new Occ{Source=1,Link="https://moodle.example.com/calendar/view.php?view=day&time=1"},true,A)=="https://moodle.example.com/calendar/view.php?view=day&time=1",true);
+ T("tercer calendari no",Store.LinkFor(new Occ{Source=2,Link="https://www.google.com/calendar/event?eid=z"},true,A)=="https://www.google.com/calendar/event?eid=z",true);
+
  LoopbackTests();
 }
 
