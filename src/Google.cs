@@ -55,10 +55,17 @@ namespace TaskbarCal
         {
             try
             {
-                string f = Path.Combine(folder, name);
-                return File.Exists(f) ? Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(f), Salt, DataProtectionScope.CurrentUser)) : null;
+                string f = Path.Combine(folder, name), text;
+                return File.Exists(f) && TryDecrypt(File.ReadAllBytes(f), out text) ? text : null;
             }
             catch (Exception) { return null; }
+        }
+
+        /// <summary>Desxifra el contingut d'un fitxer. Si no és d'aquest usuari de Windows o està malmès, false.</summary>
+        public static bool TryDecrypt(byte[] raw, out string text)
+        {
+            try { text = Encoding.UTF8.GetString(ProtectedData.Unprotect(raw, Salt, DataProtectionScope.CurrentUser)); return true; }
+            catch (Exception) { text = null; return false; }
         }
 
         public static void Write(string folder, string name, string text)
@@ -263,7 +270,7 @@ namespace TaskbarCal
     /// </summary>
     public class GoogleAccount
     {
-        const string ClientFile = "gclient.dat", TokenFile = "gtoken.dat";
+        public const string ClientFile = "gclient.dat", TokenFile = "gtoken.dat";
         readonly string folder;
         readonly object gate = new object();
         string refresh, access; DateTime accessUntil;

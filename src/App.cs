@@ -23,7 +23,6 @@ namespace TaskbarCal
     public class App : ApplicationContext
     {
         static readonly string OwnKey = Install.RegKey(Install.Test); // la versió de prova té la seva configuració
-        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "CalendariBarra";
         readonly Store store = new Store();
         readonly Flyout fly; readonly NotifyIcon tray; readonly HotKey key; readonly ClockHook clock;
         readonly System.Windows.Forms.Timer tick;
@@ -83,7 +82,7 @@ namespace TaskbarCal
 
         App(bool quiet)
         {
-            Install.PrepareTest();
+            Install.Prepare(); // abans de llegir res: la versió instal·lada porta les dades de la versió antiga
             store.Load();
             try { appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { appIcon = SystemIcons.Application; }
             fly = new Flyout(store);
@@ -355,14 +354,14 @@ namespace TaskbarCal
         /// <summary>Obrir-lo amb Windows. Les versions de prova no el llegeixen ni el toquen mai.</summary>
         public static bool AutoStart
         {
-            get { if (Install.Test) return false; try { using (RegistryKey r = Registry.CurrentUser.OpenSubKey(RunKey)) return r != null && r.GetValue(RunName) != null; } catch (Exception) { return false; } }
+            get { if (Install.Test) return false; try { using (RegistryKey r = Registry.CurrentUser.OpenSubKey(Install.RunKey)) return r != null && r.GetValue(Install.RunName) != null; } catch (Exception) { return false; } }
             set
             {
                 if (Install.Test) return;
                 try
                 {
-                    using (RegistryKey r = Registry.CurrentUser.CreateSubKey(RunKey))
-                        if (value) r.SetValue(RunName, "\"" + Application.ExecutablePath + "\" --segon-pla"); else r.DeleteValue(RunName, false);
+                    using (RegistryKey r = Registry.CurrentUser.CreateSubKey(Install.RunKey))
+                        if (value) r.SetValue(Install.RunName, Install.RunValue(Application.ExecutablePath)); else r.DeleteValue(Install.RunName, false);
                 }
                 catch (Exception) { }
             }

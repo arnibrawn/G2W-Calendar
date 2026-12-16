@@ -34,23 +34,29 @@ static void Main(){
  N("Reloj 18:05:13 \u200e15/\u200e12/\u200e2026","2026-12-15 18:05",true);N("Clock 6:05 PM 12/15/2026","2026-12-15 18:05",true);N("12:30 a. m.","2026-12-15 00:30",true);
  N("Rellotge 9.04","2026-12-15 09:05",true);N("Batería: 87 %, quedan 2:30","2026-12-15 18:05",false);N("Red IRTA Acceso a Internet","2026-12-15 18:05",false);N("Mostrar iconos ocultos","2026-12-15 18:05",false);N(null,"2026-12-15 18:05",false);
  // Versio installada (carpeta fixa) o de prova (qualsevol altra)
- string L=@"C:\Users\usuari\AppData\Local",F=L+@"\Programs\G2WCalendar\";
- T("installada",Install.IsInstalled(F+"CalendariBarra.exe",L),true);
- T("installada majuscules",Install.IsInstalled(@"c:\users\USUARI\appdata\local\PROGRAMS\g2wcalendar\CALENDARIBARRA.EXE",L),true);
- T("installada amb ..",Install.IsInstalled(F+@"vell\..\CalendariBarra.exe",L),true);
- T("installada amb /",Install.IsInstalled((F+"CalendariBarra.exe").Replace('\\','/'),L),true);
- T("prova temporal",Install.IsInstalled(L+@"\Temp\G2W\CalendariBarra.exe",L),false);
- T("prova escriptori",Install.IsInstalled(@"C:\Users\usuari\Desktop\G2W-Calendar\CalendariBarra.exe",L),false);
- T("prova carpeta de dades",Install.IsInstalled(L+@"\CalendariBarra\CalendariBarra.exe",L),false);
- T("prova carpeta semblant",Install.IsInstalled(L+@"\Programs\G2WCalendar2\CalendariBarra.exe",L),false);
- T("prova subcarpeta",Install.IsInstalled(F+@"vell\CalendariBarra.exe",L),false);
- T("prova un altre nom",Install.IsInstalled(F+"CalendariBarra (2).exe",L),false);
- T("prova un altre usuari",Install.IsInstalled(F+"CalendariBarra.exe",@"C:\Users\altre\AppData\Local"),false);
+ string L=@"C:\Users\usuari\AppData\Local",F=L+@"\Programs\TaskbarCal\";
+ T("installada",Install.IsInstalled(F+"TaskbarCal.exe",L),true);
+ T("installada majuscules",Install.IsInstalled(@"c:\users\USUARI\appdata\local\PROGRAMS\taskbarcal\TASKBARCAL.EXE",L),true);
+ T("installada amb ..",Install.IsInstalled(F+@"vell\..\TaskbarCal.exe",L),true);
+ T("installada amb /",Install.IsInstalled((F+"TaskbarCal.exe").Replace('\\','/'),L),true);
+ T("prova temporal",Install.IsInstalled(L+@"\Temp\TaskbarCal\TaskbarCal.exe",L),false);
+ T("prova escriptori",Install.IsInstalled(@"C:\Users\usuari\Desktop\TaskbarCal\TaskbarCal.exe",L),false);
+ T("prova carpeta de dades",Install.IsInstalled(L+@"\TaskbarCal\TaskbarCal.exe",L),false);
+ T("prova carpeta semblant",Install.IsInstalled(L+@"\Programs\TaskbarCal2\TaskbarCal.exe",L),false);
+ T("prova subcarpeta",Install.IsInstalled(F+@"vell\TaskbarCal.exe",L),false);
+ T("prova un altre nom",Install.IsInstalled(F+"TaskbarCal (2).exe",L),false);
+ T("prova un altre usuari",Install.IsInstalled(F+"TaskbarCal.exe",@"C:\Users\altre\AppData\Local"),false);
  T("prova sense cami",Install.IsInstalled(null,L)||Install.IsInstalled("",L),false);
- T("dades installada",Install.DataFolder(L,false)==L+@"\CalendariBarra"&&Install.RegKey(false)==@"Software\CalendariBarra",true);
- T("dades prova",Install.DataFolder(L,true)==L+@"\CalendariBarra-prova"&&Install.RegKey(true)==@"Software\CalendariBarra-prova",true);
+ T("dades installada",Install.DataFolder(L,false)==L+@"\TaskbarCal"&&Install.RegKey(false)==@"Software\TaskbarCal",true);
+ T("dades prova",Install.DataFolder(L,true)==L+@"\TaskbarCal-prova"&&Install.RegKey(true)==@"Software\TaskbarCal-prova",true);
+ T("l'exe antic no es la versio installada",Install.IsInstalled(L+@"\Programs\G2WCalendar\CalendariBarra.exe",L),false);
+ T("dades antigues",Install.OldDataFolder(L)==L+@"\CalendariBarra"&&Install.OldRegKey==@"Software\CalendariBarra",true);
+ T("inici automatic",Install.RunKey==@"Software\Microsoft\Windows\CurrentVersion\Run"&&Install.RunName=="TaskbarCal"&&Install.OldRunName=="CalendariBarra"&&Install.RunValue(F+"TaskbarCal.exe")=="\""+F+"TaskbarCal.exe\" --segon-pla",true);
  T("proves.exe es de prova",Install.Test&&Install.Tag==" (prova)"&&Store.Folder==Install.DataFolder(Install.Local,true),true);
  T("prova sense inici automatic",App.AutoStart,false);
+ // A partir d'aqui, res no s'escriu a la carpeta real de la versio de prova
+ string realTest=Store.Folder; Store.Folder=Path.Combine(Path.GetTempPath(),"TaskbarCal-proves-dades-"+Guid.NewGuid().ToString("N"));
+ T("les proves no fan servir la carpeta real",!string.Equals(Store.Folder,realTest,StringComparison.OrdinalIgnoreCase),true);
  int longest=0; for(DateTime d=new DateTime(2026,1,1);d.Year==2026;d=d.AddDays(1)) longest=Math.Max(longest,("TaskbarCal · "+Cat.Up(Cat.Day(d))+" (prova)").Length);
  T("el text de la icona hi cap ("+longest+" de 63)",longest<=63,true);
  T("user-agent amb el nom nou",G.UserAgent=="TaskbarCal/1.0",true);
@@ -67,10 +73,132 @@ static void Main(){
   T("conserva els de prova",File.ReadAllText(Path.Combine(prova,"google.url"))=="meu",true);
   T("sense versio bona",Install.CopyLinks(Path.Combine(tmp,"no-hi-es"),Path.Combine(tmp,"buida"))&&Directory.GetFiles(Path.Combine(tmp,"buida")).Length==0,true);
  }finally{try{Directory.Delete(tmp,true);}catch(Exception){}}
+ Migracio();
  Google();
  Downloads();
  DllPaths();
+ try{if(Directory.Exists(Store.Folder))Directory.Delete(Store.Folder,true);}catch(Exception){}
  Console.WriteLine(bad==0?"TOT OK":"ERRORS "+bad);}
+
+// ---- Pas des de la versio antiga (CalendariBarra): carpetes temporals, registre fals i dades inventades ----
+class FakeReg:Reg{
+ public readonly Dictionary<string,Dictionary<string,KeyValuePair<object,Microsoft.Win32.RegistryValueKind>>> K=new Dictionary<string,Dictionary<string,KeyValuePair<object,Microsoft.Win32.RegistryValueKind>>>(StringComparer.OrdinalIgnoreCase);
+ public bool FailSet;
+ Dictionary<string,KeyValuePair<object,Microsoft.Win32.RegistryValueKind>> Key(string k,bool make){Dictionary<string,KeyValuePair<object,Microsoft.Win32.RegistryValueKind>> d;if(!K.TryGetValue(k,out d)&&make){d=new Dictionary<string,KeyValuePair<object,Microsoft.Win32.RegistryValueKind>>(StringComparer.OrdinalIgnoreCase);K[k]=d;}return d;}
+ public override string[] Names(string k){var d=Key(k,false);return d==null?null:d.Keys.ToArray();}
+ public override object Get(string k,string n){var d=Key(k,false);KeyValuePair<object,Microsoft.Win32.RegistryValueKind> v;return d!=null&&d.TryGetValue(n,out v)?v.Key:null;}
+ public override Microsoft.Win32.RegistryValueKind Kind(string k,string n){var d=Key(k,false);KeyValuePair<object,Microsoft.Win32.RegistryValueKind> v;return d!=null&&d.TryGetValue(n,out v)?v.Value:Microsoft.Win32.RegistryValueKind.Unknown;}
+ public override void Set(string k,string n,object v,Microsoft.Win32.RegistryValueKind kind){if(FailSet)throw new UnauthorizedAccessException();Key(k,true)[n]=new KeyValuePair<object,Microsoft.Win32.RegistryValueKind>(v,kind);}
+ public override void Delete(string k,string n){var d=Key(k,false);if(d!=null)d.Remove(n);}
+}
+static readonly string[] OldData={"google.url","https://exemple.invalid/google.ics","moodle.url","https://moodle.exemple.invalid/calendar/export.ics","google.cau","BEGIN:VCALENDAR (copia inventada)","gclient.dat","{\"installed\":{\"client_id\":\"inventat\"}}","gtoken.dat","{\"refresh_token\":\"1//inventat\"}","gcal.cau","{\"inventat\":1}"};
+static string OldExe(string local){return Path.Combine(local,@"Programs\G2WCalendar\CalendariBarra.exe");}
+/// Una carpeta temporal que fa de %LOCALAPPDATA%, amb dades de la versio antiga, i un registre fals amb la seva configuracio
+static FakeReg OldInstall(string local,bool autostart){
+ string old=Install.OldDataFolder(local);
+ for(int i=0;i<OldData.Length;i+=2)Vault.Write(old,OldData[i],OldData[i+1]);
+ var r=new FakeReg();
+ r.Set(Install.OldRegKey,"ClicRellotge",0,Microsoft.Win32.RegistryValueKind.DWord);
+ r.Set(Install.RunKey,"UnaAltraApp","\"C:\\x.exe\"",Microsoft.Win32.RegistryValueKind.String);
+ if(autostart)r.Set(Install.RunKey,Install.OldRunName,Install.RunValue(OldExe(local)),Microsoft.Win32.RegistryValueKind.String);
+ return r;}
+static Dictionary<string,byte[]> Snapshot(string dir){var d=new Dictionary<string,byte[]>();if(Directory.Exists(dir))foreach(string f in Directory.GetFiles(dir))d[Path.GetFileName(f)]=File.ReadAllBytes(f);return d;}
+static bool SameFiles(Dictionary<string,byte[]> a,Dictionary<string,byte[]> b){return a.Count==b.Count&&a.All(x=>b.ContainsKey(x.Key)&&b[x.Key].SequenceEqual(x.Value));}
+static bool AllCopied(string local){string to=Install.DataFolder(local,false);for(int i=0;i<OldData.Length;i+=2)if(Vault.Read(to,OldData[i])!=OldData[i+1])return false;return File.Exists(Path.Combine(to,Migration.Marker));}
+static string NewExe(string local){return Install.ExePath(local);}
+
+static void Migracio(){
+ string root=Path.Combine(Path.GetTempPath(),"TaskbarCal-proves-"+Guid.NewGuid().ToString("N"));
+ int n=0; Func<string> Local=()=>Path.Combine(root,"local"+(n++));
+ T("la llista de fitxers inclou els de Google",Migration.Files.Contains(GoogleAccount.ClientFile)&&Migration.Files.Contains(GoogleAccount.TokenFile)&&Migration.Files.Contains(GoogleCal.CacheFile),true);
+ try{
+  // Completa
+  string L=Local(); var r=OldInstall(L,true); var before=Snapshot(Install.OldDataFolder(L));
+  T("migracio: copia",Migration.Run(L,r,NewExe(L))==Migration.Result.Copied,true);
+  T("migracio: enllacos, copies, client i permis es llegeixen",AllCopied(L),true);
+  T("migracio: no copia cap altre fitxer",Directory.GetFiles(Install.DataFolder(L,false)).Length==OldData.Length/2+1,true);
+  T("migracio: configuracio copiada",Equals(r.Get(Install.RegKey(false),"ClicRellotge"),0)&&r.Kind(Install.RegKey(false),"ClicRellotge")==Microsoft.Win32.RegistryValueKind.DWord,true);
+  T("migracio: les dades antigues no es toquen",SameFiles(before,Snapshot(Install.OldDataFolder(L)))&&Equals(r.Get(Install.OldRegKey,"ClicRellotge"),0),true);
+  T("migracio: no queda la carpeta de treball",!Directory.Exists(Install.DataFolder(L,false)+".migracio"),true);
+  T("migracio: el segon cop no fa res",Migration.Run(L,r,NewExe(L))==Migration.Result.Done,true);
+  foreach(string f in Directory.GetFiles(Install.DataFolder(L,false),"*.url"))File.Delete(f);
+  T("migracio: si despres s'esborren els enllacos, no tornen",Migration.Run(L,r,NewExe(L))==Migration.Result.Done&&Directory.GetFiles(Install.DataFolder(L,false),"*.url").Length==0,true);
+
+  // Inici automatic activat: el nou s'activa i nomes es treu l'antic
+  T("inici automatic: el nou apunta a TaskbarCal",Equals(r.Get(Install.RunKey,Install.RunName),Install.RunValue(NewExe(L))),true);
+  T("inici automatic: l'antic ja no hi es",r.Get(Install.RunKey,Install.OldRunName)==null,true);
+  T("inici automatic: els altres programes no es toquen",Equals(r.Get(Install.RunKey,"UnaAltraApp"),"\"C:\\x.exe\""),true);
+  // Desactivat: no s'activa
+  L=Local(); r=OldInstall(L,false);
+  T("inici automatic desactivat: migra igualment",Migration.Run(L,r,NewExe(L))==Migration.Result.Copied&&AllCopied(L),true);
+  T("inici automatic desactivat: es queda desactivat",r.Get(Install.RunKey,Install.RunName)==null&&r.Get(Install.RunKey,Install.OldRunName)==null&&r.Names(Install.RunKey).Length==1,true);
+  // Si no es pot desar el nou, l'antic es queda
+  L=Local(); r=OldInstall(L,true); r.FailSet=true;
+  T("registre de nomes lectura: falla sense deixar res a mitges",Migration.Run(L,r,NewExe(L))==Migration.Result.Failed&&!Directory.Exists(Install.DataFolder(L,false)),true);
+  T("inici automatic: si no es pot activar el nou, l'antic es queda",r.Get(Install.RunKey,Install.OldRunName)!=null&&r.Get(Install.RunKey,Install.RunName)==null,true);
+
+  // Sense dades antigues
+  L=Local(); r=new FakeReg();
+  T("sense dades antigues: no fa res",Migration.Run(L,r,NewExe(L))==Migration.Result.Nothing&&!Directory.Exists(Install.DataFolder(L,false))&&r.K.Count==0,true);
+  // Nomes la configuracio antiga, sense carpeta
+  L=Local(); r=new FakeReg(); r.Set(Install.OldRegKey,"ClicRellotge",0,Microsoft.Win32.RegistryValueKind.DWord);
+  T("nomes configuracio antiga: la copia",Migration.Run(L,r,NewExe(L))==Migration.Result.Copied&&Equals(r.Get(Install.RegKey(false),"ClicRellotge"),0),true);
+
+  // Dades noves que ja existeixen: no es trepitgen
+  L=Local(); r=OldInstall(L,true); Vault.Write(Install.DataFolder(L,false),"google.url","https://exemple.invalid/meu.ics");
+  r.Set(Install.RegKey(false),"ClicRellotge",1,Microsoft.Win32.RegistryValueKind.DWord);
+  T("dades noves: no copia res",Migration.Run(L,r,NewExe(L))==Migration.Result.Kept,true);
+  T("dades noves: conserva les seves",Vault.Read(Install.DataFolder(L,false),"google.url")=="https://exemple.invalid/meu.ics"&&Vault.Read(Install.DataFolder(L,false),"gtoken.dat")==null&&Equals(r.Get(Install.RegKey(false),"ClicRellotge"),1),true);
+  T("dades noves: el segon cop tampoc",Migration.Run(L,r,NewExe(L))==Migration.Result.Done,true);
+  T("dades noves: l'inici automatic tambe passa al nou",Equals(r.Get(Install.RunKey,Install.RunName),Install.RunValue(NewExe(L)))&&r.Get(Install.RunKey,Install.OldRunName)==null,true);
+  // Carpeta nova buida i un valor de configuracio nou que ja hi era
+  L=Local(); r=OldInstall(L,false); Directory.CreateDirectory(Install.DataFolder(L,false)); r.Set(Install.RegKey(false),"ClicRellotge",1,Microsoft.Win32.RegistryValueKind.DWord);
+  T("carpeta nova buida: copia",Migration.Run(L,r,NewExe(L))==Migration.Result.Copied&&AllCopied(L),true);
+  T("carpeta nova buida: el valor nou no es trepitja",Equals(r.Get(Install.RegKey(false),"ClicRellotge"),1),true);
+
+  // Interrompuda a mig fer: la carpeta nova queda igual i es pot repetir
+  foreach(string at in new[]{"copiat gtoken.dat","registre","abans d'acabar"}){
+   L=Local(); r=OldInstall(L,true); before=Snapshot(Install.OldDataFolder(L)); string step=at;
+   Migration.Step=(s,w)=>{if(s==step)throw new IOException("tallat");};
+   var res=Migration.Run(L,r,NewExe(L)); Migration.Step=null;
+   T("interrompuda ("+at+"): falla sense deixar res a mitges",res==Migration.Result.Failed&&!Directory.Exists(Install.DataFolder(L,false))&&!Directory.Exists(Install.DataFolder(L,false)+".migracio"),true);
+   T("interrompuda ("+at+"): les dades antigues no es toquen",SameFiles(before,Snapshot(Install.OldDataFolder(L))),true);
+   T("interrompuda ("+at+"): es pot repetir",Migration.Run(L,r,NewExe(L))==Migration.Result.Copied&&AllCopied(L),true);
+  }
+  // Tallada de cop (l'ordinador s'apaga): queda la carpeta de treball a mitges
+  L=Local(); r=OldInstall(L,false); string work=Install.DataFolder(L,false)+".migracio";
+  Directory.CreateDirectory(work); File.WriteAllText(Path.Combine(work,"google.url"),"a mitges"); File.WriteAllText(Path.Combine(work,"brossa.tmp"),"x");
+  T("tallada de cop: es torna a fer sencera",Migration.Run(L,r,NewExe(L))==Migration.Result.Copied&&AllCopied(L)&&!File.Exists(Path.Combine(Install.DataFolder(L,false),"brossa.tmp"))&&!Directory.Exists(work),true);
+  // La copia no es pot llegir: no es dona per bona
+  L=Local(); r=OldInstall(L,false);
+  Migration.Step=(s,w)=>{if(s=="copiat gtoken.dat")File.WriteAllBytes(Path.Combine(w,"gtoken.dat"),new byte[]{1,2,3});};
+  var bad1=Migration.Run(L,r,NewExe(L)); Migration.Step=null;
+  T("copia illegible: no es dona per bona",bad1==Migration.Result.Failed&&!Directory.Exists(Install.DataFolder(L,false)),true);
+  T("copia illegible: el cop seguent va be",Migration.Run(L,r,NewExe(L))==Migration.Result.Copied&&AllCopied(L),true);
+  // Un fitxer antic illegible: es deixa, i la resta es copia
+  L=Local(); r=OldInstall(L,false); File.WriteAllBytes(Path.Combine(Install.OldDataFolder(L),"extra.url"),new byte[]{9,9,9,9});
+  T("fitxer antic illegible: la resta es copia",Migration.Run(L,r,NewExe(L))==Migration.Result.Copied&&AllCopied(L),true);
+  T("fitxer antic illegible: no es copia",!File.Exists(Path.Combine(Install.DataFolder(L,false),"extra.url"))&&File.Exists(Path.Combine(Install.OldDataFolder(L),"extra.url")),true);
+
+  // Versio de prova: mai no migra ni toca les dades bones ni l'inici automatic
+  L=Local(); r=OldInstall(L,true); before=Snapshot(Install.OldDataFolder(L));
+  Install.Prepare(true,L,r,Path.Combine(L,@"Escriptori\TaskbarCal.exe"));
+  T("prova: no migra",!Directory.Exists(Install.DataFolder(L,false))&&r.Names(Install.RegKey(false))==null,true);
+  T("prova: no toca l'inici automatic",r.Get(Install.RunKey,Install.OldRunName)!=null&&r.Get(Install.RunKey,Install.RunName)==null,true);
+  T("prova: sense versio nova, copia els enllacos de l'antiga",Vault.Read(Install.DataFolder(L,true),"google.url")==OldData[1]&&Vault.Read(Install.DataFolder(L,true),"gtoken.dat")==null&&Equals(r.Get(Install.RegKey(true),"ClicRellotge"),0),true);
+  T("prova: les dades antigues no es toquen",SameFiles(before,Snapshot(Install.OldDataFolder(L)))&&Equals(r.Get(Install.OldRegKey,"ClicRellotge"),0),true);
+  L=Local(); r=OldInstall(L,false); Vault.Write(Install.DataFolder(L,false),"moodle.url","https://exemple.invalid/nou.ics"); r.Set(Install.RegKey(false),"ClicRellotge",1,Microsoft.Win32.RegistryValueKind.DWord);
+  var newBefore=Snapshot(Install.DataFolder(L,false));
+  Install.Prepare(true,L,r,Path.Combine(L,@"Escriptori\TaskbarCal.exe"));
+  T("prova: amb versio nova, copia els seus enllacos",Vault.Read(Install.DataFolder(L,true),"moodle.url")=="https://exemple.invalid/nou.ics"&&Vault.Read(Install.DataFolder(L,true),"google.url")==null&&Equals(r.Get(Install.RegKey(true),"ClicRellotge"),1),true);
+  T("prova: la versio nova no es toca",SameFiles(newBefore,Snapshot(Install.DataFolder(L,false)))&&!File.Exists(Path.Combine(Install.DataFolder(L,false),Migration.Marker)),true);
+  // La versio installada si que migra amb Prepare
+  L=Local(); r=OldInstall(L,true);
+  Install.Prepare(false,L,r,NewExe(L));
+  T("installada: Prepare migra",AllCopied(L)&&r.Get(Install.RunKey,Install.OldRunName)==null,true);
+
+ }finally{Migration.Step=null;try{Directory.Delete(root,true);}catch(Exception){}}
+}
 
 // ---- Descarrega dels iCal: un servidor fals a 127.0.0.1 (l'unic http que es permet) ----
 class Srv{
