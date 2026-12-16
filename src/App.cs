@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Threading;
 using System.Windows.Forms;
@@ -14,6 +15,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("Calendari a la barra")]
 [assembly: AssemblyVersion("1.1.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
+// Les DLL de Windows (DllImport) només es carreguen de System32, mai de la carpeta de l'exe ni de la carpeta actual
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
 namespace CalendariBarra
 {
