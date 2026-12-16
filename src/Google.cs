@@ -90,7 +90,8 @@ namespace TaskbarCal
         public const string Scope = "https://www.googleapis.com/auth/calendar.events.owned";
         public const string Reconnect = "Cal tornar a connectar Google";
         public const string Offline = "No hi ha connexió";
-        public const string UserAgent = "TaskbarCal/1.0";
+        /// <summary>"TaskbarCal/1.2.0": el nom i la versió de l'app (la d'AssemblyVersion, a App.cs).</summary>
+        public static readonly string UserAgent = Install.Name + "/" + App.Version;
         static readonly string[] Hosts = { "oauth2.googleapis.com", "www.googleapis.com" };
 
         /// <summary>Només es parla amb Google, i sempre per https.</summary>

@@ -7,6 +7,27 @@ static void C(string n,string body,string from,string to,string exp){
  var o=Calendar.Parse(W(body)).Between(DateTime.Parse(from),DateTime.Parse(to)).OrderBy(x=>x.Start).Select(x=>x.AllDay?x.Start.ToString("MMdd")+"+"+(x.End-x.Start).Days:x.Start.ToString("MMdd HHmm"));
  var g=string.Join(",",o.ToArray()); if(g!=exp){bad++;Console.WriteLine("FAIL "+n+"\n got "+g+"\n exp "+exp);}else Console.WriteLine("ok "+n);}
 static string E(string s){return "BEGIN:VEVENT\nUID:a\nSUMMARY:X\n"+s+"\nEND:VEVENT";}
+// La versio d'App.cs (AssemblyVersion) ha de ser la mateixa al manifest, a app.rc, a app.res i a la primera del CHANGELOG
+static void Versio(){
+ string v=App.Version,root=AppDomain.CurrentDomain.BaseDirectory,dots=v+".0",commas=dots.Replace('.',',');
+ var asm=typeof(App).Assembly.GetName().Version;
+ T("versio: "+v+" (tres numeros, i el quart a 0)",System.Text.RegularExpressions.Regex.IsMatch(v,@"^\d+\.\d+\.\d+$")&&asm.Revision==0,true);
+ Func<string,string> read=f=>{string p=Path.Combine(root,f);return File.Exists(p)?File.ReadAllText(p):"";};
+ string man=read(@"src\app.manifest"),rc=read(@"src\app.rc"),log=read("CHANGELOG.md");
+ T("versio: el manifest",man.Contains("<assemblyIdentity version=\""+dots+"\" name=\"TaskbarCal\"")&&man.Contains("level=\"asInvoker\""),true);
+ T("versio: app.rc",rc.Contains("FILEVERSION "+commas)&&rc.Contains("PRODUCTVERSION "+commas)&&rc.Contains("\"FileVersion\", \""+v+"\"")&&rc.Contains("\"ProductVersion\", \""+v+"\""),true);
+ var first=System.Text.RegularExpressions.Regex.Match(log,@"^## \[(\d+\.\d+\.\d+)\]",System.Text.RegularExpressions.RegexOptions.Multiline);
+ T("versio: la primera del CHANGELOG",first.Success&&first.Groups[1].Value==v,true);
+ // app.res: la que porta l'exe compilat (VS_FIXEDFILEINFO, els textos en UTF-16 i el manifest)
+ string res=Path.Combine(root,@"src\app.res"); byte[] b=File.Exists(res)?File.ReadAllBytes(res):new byte[0];
+ int at=-1; for(int i=0;i+4<=b.Length;i+=2) if(BitConverter.ToUInt32(b,i)==0xFEEF04BD){at=i;break;}
+ Func<int,string> ver=o=>(BitConverter.ToUInt32(b,o)>>16)+"."+(BitConverter.ToUInt32(b,o)&0xFFFF)+"."+(BitConverter.ToUInt32(b,o+4)>>16)+"."+(BitConverter.ToUInt32(b,o+4)&0xFFFF);
+ T("versio: app.res (numeros)",at>=0&&ver(at+8)==dots&&ver(at+16)==dots,true);
+ string wide=System.Text.Encoding.Unicode.GetString(b,0,b.Length&~1),ascii=System.Text.Encoding.ASCII.GetString(b);
+ Func<string,string,bool> pair=(k,val)=>System.Text.RegularExpressions.Regex.IsMatch(wide,k+"\0+"+System.Text.RegularExpressions.Regex.Escape(val)+"\0");
+ T("versio: app.res (textos)",pair("FileVersion",v)&&pair("ProductVersion",v)&&pair("ProductName","TaskbarCal"),true);
+ T("versio: app.res (manifest)",ascii.Contains("<assemblyIdentity version=\""+dots+"\" name=\"TaskbarCal\"")&&ascii.Contains("level=\"asInvoker\""),true);
+}
 static void Main(){
  string M="TZID=Europe/Madrid:";
  C("utc moodle",E("DTSTART:20261215T184000Z\nDTEND:20261215T184000Z"),"2026-12-15","2026-12-16","1215 1940");
@@ -59,7 +80,8 @@ static void Main(){
  T("les proves no fan servir la carpeta real",!string.Equals(Store.Folder,realTest,StringComparison.OrdinalIgnoreCase),true);
  int longest=0; for(DateTime d=new DateTime(2026,1,1);d.Year==2026;d=d.AddDays(1)) longest=Math.Max(longest,("TaskbarCal · "+Cat.Up(Cat.Day(d))+" (prova)").Length);
  T("el text de la icona hi cap ("+longest+" de 63)",longest<=63,true);
- T("user-agent amb el nom nou",G.UserAgent=="TaskbarCal/1.0",true);
+ T("user-agent amb el nom nou i la versio",G.UserAgent=="TaskbarCal/"+App.Version,true);
+ Versio();
  string tmp=Path.Combine(Path.GetTempPath(),"TaskbarCal-proves-"+Guid.NewGuid().ToString("N")),bona=Path.Combine(tmp,"bona"),prova=Path.Combine(tmp,"prova");
  try{
   Directory.CreateDirectory(bona);
