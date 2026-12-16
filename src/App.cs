@@ -215,7 +215,7 @@ namespace CalendariBarra
         {
             var range = new KeyValuePair<DateTime, DateTime>(a, b);
             asking.Add(range);
-            int epoch = store.GoogleEpoch;
+            int epoch = store.GoogleEpoch, since = store.GCal.Version; // el que es creï a partir d'ara no hi pot ser
             ThreadPool.QueueUserWorkItem(delegate
             {
                 List<Dictionary<string, object>> items = null; string account = null, err = null;
@@ -227,7 +227,7 @@ namespace CalendariBarra
                 {
                     asking.Remove(range);
                     if (epoch != store.GoogleEpoch) { done(null); return; } // s'ha connectat o desconnectat mentrestant
-                    if (items != null) { store.MergeGoogle(a, b, items, account); store.LastOk = DateTime.Now; }
+                    if (items != null) { store.MergeGoogle(a, b, items, account, since); store.LastOk = DateTime.Now; }
                     done(err);
                     if (settings != null) settings.GoogleUpdated();
                 });

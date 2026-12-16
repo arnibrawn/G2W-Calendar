@@ -62,12 +62,26 @@ namespace CalendariBarra
             }
         }
 
-        /// <summary>Hi posa el que ha baixat de Google i ho desa a la còpia local.</summary>
-        public void MergeGoogle(DateTime a, DateTime b, List<Dictionary<string, object>> items, string account)
+        /// <summary>Hi posa el que ha baixat de Google i ho desa a la còpia local. <paramref name="since"/>: GCal.Version de quan es va començar a baixar.</summary>
+        public void MergeGoogle(DateTime a, DateTime b, List<Dictionary<string, object>> items, string account, int since)
         {
-            GCal.Merge(a, b, items);
+            GCal.Merge(a, b, items, since);
             if (!string.IsNullOrEmpty(account)) { GCal.Account = account; Google.SetAccount(account); }
             try { Write(GoogleCal.CacheFile, GCal.Save()); } catch (Exception) { } // sense còpia, però es veu igual
+        }
+
+        /// <summary>
+        /// Hi posa l'esdeveniment que Google acaba de crear i desa la còpia local.
+        /// Si mentrestant s'ha connectat o desconnectat un compte (<paramref name="epoch"/> ja no és GoogleEpoch), no el toca.
+        /// Retorna el dia (hora local) on comença, o null.
+        /// </summary>
+        public DateTime? AddGoogle(Dictionary<string, object> item, int epoch)
+        {
+            if (epoch != GoogleEpoch || !Google.Connected) return null;
+            GEvent e = GCal.Add(item);
+            if (e == null) return null;
+            try { Write(GoogleCal.CacheFile, GCal.Save()); } catch (Exception) { } // sense còpia, però es veu igual
+            return e.AllDay ? e.Start.Date : GEvent.Local(e.Start).Date;
         }
 
         /// <summary>Després de connectar: comença de zero, per no barrejar comptes.</summary>
