@@ -61,6 +61,8 @@ namespace CalendariBarra
         internal bool DeleteShown, UseGoogleShown;
         /// <summary>Les peticions a Google i el compte. Les proves hi posen un servidor fals.</summary>
         internal ApiSend Http = GoogleHttp.Send;
+        /// <summary>Obre una adreça al navegador. Les proves la substitueixen.</summary>
+        internal Action<string> OpenUrl = Win.Open;
         internal GoogleAccount Account;
         internal const string Reading = "Llegint l'esdeveniment de Google…", Deleting = "Esborrant de Google Calendar…",
             LoadedLatest = "S'ha carregat la versió de Google. Ara la pots editar.", SaveCrashed = "No s'ha pogut desar el canvi.",
@@ -172,7 +174,7 @@ namespace CalendariBarra
             {
                 OpenLink = new LinkLabel { Text = "Obrir a Google Calendar", Left = S(Pad), AutoSize = true, Font = text, BackColor = th.Back, UseMnemonic = false,
                     LinkColor = th.Accent, ActiveLinkColor = th.Text, VisitedLinkColor = th.Accent, LinkBehavior = LinkBehavior.HoverUnderline, TabIndex = tab++ };
-                OpenLink.LinkClicked += delegate { Win.Open(GoogleLink()); };
+                OpenLink.LinkClicked += delegate { OpenUrl(GoogleLink()); };
                 Controls.Add(OpenLink);
             }
 
@@ -362,8 +364,20 @@ namespace CalendariBarra
         {
             // Enter desa des de qualsevol camp (si el focus és en un botó, el botó fa la seva feina).
             // Amb un conflicte, no: cal triar amb un botó si es desa a sobre de la versió de Google.
-            if (key == Keys.Enter && !(ActiveControl is Button)) { if (State != Mode.Conflict) Save(); return true; }
+            if (key == Keys.Enter && EnterKey(ActiveControl)) return true;
             return base.ProcessDialogKey(key);
+        }
+
+        /// <summary>
+        /// Enter amb el focus a <paramref name="focus"/>. Sobre l'enllaç, l'obre; sobre un botó, el botó fa la seva feina (retorna false);
+        /// des d'un camp, desa, menys si hi ha un conflicte: llavors cal triar amb un botó.
+        /// </summary>
+        internal bool EnterKey(Control focus)
+        {
+            if (focus is Button) return false;
+            if (OpenLink != null && focus == OpenLink) { OpenUrl(GoogleLink()); return true; }
+            if (State != Mode.Conflict) Save();
+            return true;
         }
 
         /// <summary>Activa i desactiva els camps i els botons segons el que passa ara.</summary>
@@ -393,7 +407,7 @@ namespace CalendariBarra
             Draft d = Current();
             string p = d.Problem(tz);
             if (p != null) { Say(p, true); return; }
-            if (State == Mode.Conflict) { editor.UseLatest(); first = editor.Base.Copy(); State = Mode.Ready; } // desar la seva a sobre de la de Google
+            if (State == Mode.Conflict) { editor.KeepMine(); State = Mode.Ready; } // només el que ha canviat l'usuari, a sobre de la versió nova
             saving = true; Buttons();
             Say(Saving, false);
             int epoch = store.GoogleEpoch; GoogleAccount acc = Account;
@@ -518,7 +532,7 @@ namespace CalendariBarra
         internal void UseGoogle()
         {
             if (saving || deleting || State != Mode.Conflict) return;
-            editor.UseLatest();
+            editor.TakeGoogle();
             Fill(editor.Base); State = Mode.Ready;
             Buttons(); Say(LoadedLatest, false);
             if (EventFound != null) EventFound(editor.Item, store.GoogleEpoch);

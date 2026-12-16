@@ -58,8 +58,13 @@ namespace CalendariBarra
         readonly string seriesHint;
         /// <summary>L'últim que s'ha llegit de Google i amb què s'ha omplert la finestra (amb etag).</summary>
         public Dictionary<string, object> Item { get; private set; }
-        /// <summary>Les dades d'Item, tal com es veuen a la finestra.</summary>
+        /// <summary>Les dades d'Item, tal com es veuen a la finestra. És la versió sobre la qual s'envien els canvis.</summary>
         public Draft Base { get; private set; }
+        /// <summary>
+        /// El que es va llegir al principi (o la versió de Google que l'usuari ha triat després d'un conflicte).
+        /// Els canvis de l'usuari són les diferències amb això, no amb la versió que Google tingui ara.
+        /// </summary>
+        public Draft Orig { get; private set; }
         /// <summary>La versió de Google que ha portat un 412 (Conflict o Changed), o null.</summary>
         public Dictionary<string, object> Latest { get; private set; }
         public bool Editable { get; private set; }
@@ -99,8 +104,8 @@ namespace CalendariBarra
             GoneMsg = "Aquest esdeveniment ja no existeix a Google Calendar: s'ha esborrat des d'un altre lloc.",
             NoConnectionRead = "No hi ha connexió amb Google. Sense connexió no es pot editar: torna-ho a provar quan en tinguis.",
             Strange = "Google ha donat una resposta estranya i no es pot editar ara. Torna-ho a provar d'aquí a una estona.",
-            ConflictMsg = "Aquest esdeveniment s'ha modificat des d'un altre lloc mentre l'editaves, i no s'ha desat res. "
-                + "El que has escrit es conserva: tria si vols fer servir la versió de Google o desar igualment la teva.",
+            ConflictStart = "Aquest esdeveniment s'ha modificat des d'un altre lloc mentre l'editaves, i no s'ha desat res. ",
+            ConflictEnd = "El que has escrit es conserva: tria si vols fer servir la versió de Google o desar-hi a sobre només el que has canviat tu.",
             ChangedMsg = "Aquest esdeveniment s'ha modificat des d'un altre lloc i no s'ha esborrat. Comprova les dades noves abans d'esborrar-lo.",
             ChangedBlocked = "S'ha modificat des d'un altre lloc i ara no es pot editar des d'aquí. ",
             RetrySave = " Torna a desar: abans es comprovarà a Google.",
@@ -198,7 +203,7 @@ namespace CalendariBarra
             if (item == null || Json.Str(item, "id") != Id) return R(EditOutcome.Failed, null, Strange);
             if (Cancelled(item)) return R(EditOutcome.Gone, null, GoneMsg);
             if (string.IsNullOrEmpty(Json.Str(item, "etag"))) return R(EditOutcome.Failed, null, Strange);
-            Adopt(item);
+            Adopt(item); Orig = Base;
             string why = WhyNot(item);
             if (why == null && !SafeTarget(Id, seriesHint, item)) why = SeriesGuard;
             if (why != null || Base == null) return R(EditOutcome.Blocked, item, why ?? Unreadable);
@@ -206,11 +211,70 @@ namespace CalendariBarra
             return R(EditOutcome.Loaded, item, null);
         }
 
-        /// <summary>Després d'un 412: la finestra passa a la versió de Google (per carregar-la o per desar-hi a sobre la de l'usuari).</summary>
-        public void UseLatest()
+        /// <summary>Després d'un 412, "Usar la de Google": la versió nova passa a ser el punt de partida i es descarta el que havia canviat l'usuari.</summary>
+        public void TakeGoogle()
+        {
+            if (Latest == null) return;
+            Adopt(Latest); Orig = Base; Latest = null;
+        }
+
+        /// <summary>
+        /// Després d'un 412, "Desar la meva": els canvis es desaran a sobre de la versió nova.
+        /// Orig no canvia: els canvis de l'usuari continuen sent els mateixos (també si surt un segon conflicte).
+        /// </summary>
+        public void KeepMine()
         {
             if (Latest == null) return;
             Adopt(Latest); Latest = null;
+        }
+
+        /// <summary>
+        /// La versió <paramref name="onto"/> amb només el que l'usuari ha canviat de <paramref name="orig"/> a <paramref name="mine"/>.
+        /// Inici, final i "tot el dia" van junts: si n'ha canviat qualsevol, es queden tots tres com els ha deixat l'usuari.
+        /// </summary>
+        public static Draft Merge(Draft orig, Draft mine, Draft onto)
+        {
+            Draft r = onto.Copy();
+            int c = mine.Changes(orig);
+            if ((c & Draft.TitleChanged) != 0) r.Title = mine.Title;
+            if ((c & Draft.PlaceChanged) != 0) r.Location = mine.Location;
+            if ((c & (Draft.StartChanged | Draft.EndChanged)) != 0)
+            {
+                r.AllDay = mine.AllDay; r.StartDay = mine.StartDay; r.StartTime = mine.StartTime; r.EndDay = mine.EndDay; r.EndTime = mine.EndTime;
+            }
+            return r;
+        }
+
+        public const int WhenChanged = Draft.StartChanged | Draft.EndChanged;
+
+        /// <summary>"Ha canviat: …": quins camps visibles indica <paramref name="c"/> (Draft.TitleChanged…), sense dir-ne el contingut.</summary>
+        public static string WhatChanged(int c)
+        {
+            var parts = new List<string>();
+            if ((c & Draft.TitleChanged) != 0) parts.Add("títol");
+            if ((c & Draft.PlaceChanged) != 0) parts.Add("lloc");
+            if ((c & WhenChanged) != 0) parts.Add("data i hora");
+            if (parts.Count == 0) return "Ha canviat alguna dada que aquí no es veu (per exemple, la descripció). ";
+            string text = parts[0];
+            for (int i = 1; i < parts.Count; i++)
+                text += i == parts.Count - 1 && parts[i] != "data i hora" ? " i " + parts[i] : ", " + parts[i];
+            return "Ha canviat: " + text + ". ";
+        }
+
+        /// <summary>El missatge d'un conflicte, amb els camps que Google ha canviat des de la versió sobre la qual s'enviava.</summary>
+        public static string ConflictText(int googleChanges) { return ConflictStart + WhatChanged(googleChanges) + ConflictEnd; }
+
+        /// <summary>Tots els missatges de conflicte que poden sortir (per a les proves de mida).</summary>
+        public static IEnumerable<string> ConflictTexts()
+        {
+            for (int c = 0; c < 16; c++) yield return ConflictText(c);
+        }
+
+        string Conflict(Dictionary<string, object> fresh)
+        {
+            GEvent g = GEvent.From(fresh);
+            int c = g == null || Base == null ? 0 : Draft.FromEvent(g).Changes(Base);
+            return ConflictText(c);
         }
 
         /// <summary>
@@ -225,8 +289,7 @@ namespace CalendariBarra
             int c = to.Changes(from);
             if ((c & Draft.TitleChanged) != 0 && Draft.Clean(f.Title) != Draft.Clean(to.Title)) return false;
             if ((c & Draft.PlaceChanged) != 0 && Draft.Clean(f.Location) != Draft.Clean(to.Location)) return false;
-            if ((c & Draft.StartChanged) != 0 && !Draft.SameStart(f, to)) return false;
-            if ((c & Draft.EndChanged) != 0 && !Draft.SameEnd(f, to)) return false;
+            if ((c & WhenChanged) != 0 && !(Draft.SameStart(f, to) && Draft.SameEnd(f, to))) return false; // les dates van juntes
             return true;
         }
 
@@ -258,14 +321,17 @@ namespace CalendariBarra
                 return null;
             }
             pending = Op.None; Latest = fresh;
-            return forDelete ? R(EditOutcome.Changed, fresh, ChangedMsg) : R(EditOutcome.Conflict, fresh, ConflictMsg);
+            return forDelete ? R(EditOutcome.Changed, fresh, ChangedMsg) : R(EditOutcome.Conflict, fresh, Conflict(fresh));
         }
 
-        /// <summary>Desa els canvis de <paramref name="d"/> respecte del que s'ha llegit. Es crida des d'un fil secundari.</summary>
+        /// <summary>
+        /// Desa el que l'usuari ha canviat a <paramref name="d"/> respecte d'Orig, a sobre de la versió de Google que es coneix (Base).
+        /// Es crida des d'un fil secundari.
+        /// </summary>
         public EditResult Save(ApiSend http, GoogleAccount acc, Draft d, TimeZoneInfo tz)
         {
-            if (!Editable || Base == null) return R(EditOutcome.Blocked, null, Unreadable);
-            Draft to = d.Copy();
+            if (!Editable || Base == null || Orig == null) return R(EditOutcome.Blocked, null, Unreadable);
+            Draft to = d.Copy(), from = Orig;
             bool sent = false, resolved = false;
             try
             {
@@ -274,8 +340,7 @@ namespace CalendariBarra
                     EditResult c = Check(http, acc, false, out resolved);
                     if (c != null) return c;
                 }
-                Draft from = Base;
-                string body = to.PatchBody(from, tz);
+                string body = Merge(from, to, Base).PatchBody(Base, tz);
                 if (body == null) return resolved ? R(EditOutcome.Saved, Item, null) : R(EditOutcome.NoChanges, Item, null);
                 HttpReply r = Write(http, acc, "PATCH", body, Item, ref sent);
                 if (r.Status == 200)
@@ -304,7 +369,7 @@ namespace CalendariBarra
             catch (Exception)
             {
                 if (!sent) return Pending ? R(EditOutcome.Unsure, null, "No hi ha connexió amb Google." + StillUnsure) : R(EditOutcome.Failed, null, "No hi ha connexió amb Google. No s'ha desat res.");
-                Pend(Op.Patch, Base, to);
+                Pend(Op.Patch, from, to);
                 return R(EditOutcome.Unsure, null, "S'ha perdut la connexió i no se sap si s'ha desat." + RetrySave);
             }
         }
@@ -326,7 +391,7 @@ namespace CalendariBarra
             if (why != null) { Editable = false; return R(EditOutcome.Blocked, fresh, ChangedBlocked + why); }
             if (Applied(from, to, fresh)) { Adopt(fresh); return R(EditOutcome.Saved, fresh, null); }
             Latest = fresh;
-            return R(EditOutcome.Conflict, fresh, ConflictMsg);
+            return R(EditOutcome.Conflict, fresh, Conflict(fresh));
         }
 
         /// <summary>
