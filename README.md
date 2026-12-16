@@ -1,68 +1,83 @@
 # TaskbarCal for Google Calendar
 
-**Your Google Calendar in the Windows taskbar.** Click the clock and it opens, in a calendar just like the Windows 11 one.
+**Your Google Calendar in the Windows taskbar.** Click the clock and your calendar opens, in a window just like the Windows 11 one.
 
 *Formerly G2W Calendar.* Website: [arnibrawn.github.io/TaskbarCal](https://arnibrawn.github.io/TaskbarCal/) · Code: [github.com/arnibrawn/TaskbarCal](https://github.com/arnibrawn/TaskbarCal)
 
 <img src="docs/captura.png" width="360" alt="TaskbarCal in dark mode: the month of December 2026 with dots on busy days, the + button to create an event at the top, and the agenda for today with made-up events and Moodle assignments">
 
-Windows 11 shows the month when you click the clock, but not your events. With this app, the same click opens the month with your busy days marked and, below it, your agenda.
+Windows 11 shows the month when you click the clock, but not your events. With TaskbarCal, the same click opens the month with your busy days marked and, below it, your agenda, including your Moodle assignments.
+
+The app is in Catalan. This guide gives the English meaning of each button the first time it comes up.
+
+## Quick start
+
+You don't need to know how to program. You need Windows 11 (or Windows 10 with .NET Framework 4.8). Nothing else needs to be installed, and you don't need administrator rights.
+
+1. On the [project page](https://github.com/arnibrawn/TaskbarCal), click the green **Code** button and then **Download ZIP**.
+2. Right-click the ZIP you've downloaded, choose **Extract All…** and then **Extract**. The files don't work from inside the ZIP.
+3. In the extracted folder, double-click **`installar.bat`**. A black window builds the app, installs it and opens it. When it says *Instal·lat a…* (Installed in…), press any key to close that window.
+4. **If a blue window says "Windows protected your PC"**, click **More info** and then **Run anyway**. Windows shows it because the file comes from the internet and isn't signed with a certificate, so Microsoft SmartScreen doesn't know it yet; it doesn't mean a virus was found. Only do this if you downloaded the ZIP from the project page above. More in [Why Windows may warn you](#why-windows-may-warn-you-smartscreen).
+5. The calendar opens next to the clock. Click **Afegir calendaris** (Add calendars) to open the settings.
+6. **Google Calendar:** choose one of [the two ways](#two-ways-to-use-google-calendar). The quickest is the iCal link: in Google Calendar on the web, open **Settings** → your calendar's name → **Integrate calendar**, copy the **Secret address in iCal format** and paste it into **Google Calendar (enllaç iCal)**. To create and edit events too, use **Connectar amb Google** (Connect with Google) instead.
+7. **Moodle:** in your Moodle site, open the **Calendar** and click **Export calendar** (on some sites it's under *Import or export calendars*). Choose which events and which period, click **Get calendar URL** and copy the address it shows. Paste it into **Moodle**.
+8. If you like, add any other `.ics` link in **Un altre calendari** (Another calendar), for example a calendar of public holidays.
+9. If you like, tick **Obrir-lo quan s'engegui l'ordinador** (Open it when the computer starts).
+10. Click **Comprovar i desar** (Check and save). The app checks each link and tells you how many events it found, or what's wrong with it.
+
+From now on, clicking the clock on the taskbar opens TaskbarCal. The app runs from its own folder, so you can delete the extracted folder.
+
+### Updating
+
+Download the ZIP again, extract it and run `installar.bat`. It closes the installed app, replaces it and opens it again, keeping your calendars and settings. If the build fails, the installed version is left untouched. The [changelog](CHANGELOG.md) lists what's new in each version.
+
+### Uninstalling
+
+1. In the settings, untick **Obrir-lo quan s'engegui l'ordinador** and click **Comprovar i desar**. If you connected Google, click **Desconnectar** (Disconnect) too.
+2. Right-click the day icon in the notification area (it may be hidden under the **^** arrow) and choose **Tancar TaskbarCal** (Close TaskbarCal).
+3. Delete the folders `%LOCALAPPDATA%\Programs\TaskbarCal` (the app) and `%LOCALAPPDATA%\TaskbarCal` (your links and local copies). You can paste each path into the File Explorer address bar. If you like, also delete the registry key `HKEY_CURRENT_USER\Software\TaskbarCal`, which only has your preferences.
+
+## Two ways to use Google Calendar
+
+| | **iCal link** | **OAuth client** (*Connectar amb Google*) |
+|---|---|---|
+| See your events | Yes | Yes, from your primary calendar |
+| Create, edit and delete events | No | Yes |
+| What you need | The secret iCal address from Google Calendar's settings | The JSON file of an OAuth client: your own, or one from someone you trust |
+| Google sign-in | No | Yes, with a warning that the app isn't verified |
+
+You can switch at any time. While Google is connected, it replaces the iCal link, so nothing shows up twice; the link stays saved and is used again if you disconnect. Moodle and the other calendar always use their links.
+
+### With the iCal link (view only)
+
+No JSON file and no sign-in: just paste the link, as in step 6 of the [quick start](#quick-start). Anyone who has that secret address can read your calendar, so don't share it. If it leaks, reset it in the same place in Google Calendar.
+
+### With an OAuth client (view, create, edit and delete)
+
+The app talks to your Google account through the Google Calendar API. For that, Google needs an *OAuth client*, and this repository doesn't include one. You need the JSON file of a client, either:
+
+- **your own**, which is free: see [Registering your own Google Cloud client](#registering-your-own-google-cloud-client); or
+- **one from someone you trust**, who has created it in their own Google Cloud project. While their app is in *Testing*, they must first add your Google account as a test user.
+
+Then click **Connectar amb Google** and choose the JSON file. [Connecting Google Calendar](#connecting-google-calendar) explains what happens next.
+
+> [!WARNING]
+> **Never publish the JSON file.** Don't upload it to GitHub or anywhere else, attach it to an issue or paste it in a chat: it contains the client's secret, and anyone who has it can pass their own program off as that client. The app only keeps the client ID and secret, encrypted, so you can store the file somewhere private. This repository's `.gitignore` already ignores `client_secret*.json`.
+
+> [!NOTE]
+> **Google will warn that the app isn't verified.** That's expected: Google only verifies apps whose owner has sent them for review, and a client for personal use isn't. If the client is yours or comes from someone you trust, continue (if there's no **Continue** button, click **Advanced** and then **Go to … (unsafe)**). The name shown is the app name given in that Google Cloud project; if you don't recognise it, stop.
 
 ## What it does
 
 - Opens **when you click the clock on the taskbar**, instead of the Windows calendar.
 - A month view with dots on the days that have something on, and the agenda for the day you pick.
-- A "Pròximament" (Upcoming) list with what comes next.
+- A **Pròximament** (Upcoming) list with what comes next.
 - Moodle assignments show up in a different colour. An assignment due Thursday at 00:00 is shown on Wednesday at 24:00.
 - Uses your Windows colours and theme (light or dark).
-- Reads your Google Calendar directly from your Google account (optional), or from iCal links.
-- Creates, edits and deletes events in your primary Google calendar, if you've connected your Google account.
+- Creates, edits and deletes events in your primary Google calendar, if you've connected it with an OAuth client.
 - Refreshes every 15 minutes and, when you're offline, shows the last saved copy.
 - A button opens Windows notifications, which used to come up with that same click.
 - Handles recurring events, exceptions, time zones and daylight saving time changes.
-
-## Installation
-
-You need Windows 11 (or Windows 10 with .NET Framework 4.8). Nothing else needs to be installed.
-
-1. Download the code and double-click `installar.bat`. It builds `TaskbarCal.exe` with the compiler that already ships with Windows, copies it to `%LOCALAPPDATA%\Programs\TaskbarCal` and opens it. It doesn't need administrator rights.
-2. Click **Afegir calendaris** (Add calendars).
-3. Add your calendars:
-   - **Google Calendar**, either way:
-     - **Connectar amb Google** (Connect with Google): see [Connecting Google Calendar](#connecting-google-calendar). You need your own client in Google Cloud.
-     - Or paste the iCal link: Settings → your calendar → *Integrate calendar* → *Secret address in iCal format*.
-   - **Moodle:** Calendar → *Export calendar* → the URL it gives you.
-   - **Another calendar:** any `.ics` link (optional).
-4. If you like, tick **Obrir-lo quan s'engegui l'ordinador** (Open it when the computer starts).
-
-To update it, run `installar.bat` again: it closes the installed app, replaces the exe and opens it again, keeping your settings. If the build fails, the installed version is left untouched.
-
-### Coming from G2W Calendar
-
-TaskbarCal used to be called G2W Calendar (`CalendariBarra.exe`). Install TaskbarCal with `installar.bat` as above; it closes the old app if it's running. The first time the installed TaskbarCal opens:
-
-- If its data folder is still empty, it copies from `%LOCALAPPDATA%\CalendariBarra` your links, the local copies, the Google client and the Google permission, and from `HKEY_CURRENT_USER\Software\CalendariBarra` your settings. It checks that every copied file can be read before using it, and it only does this once. If it already has data of its own, it copies nothing.
-- If the old app opened when Windows started, TaskbarCal opens instead, and the old startup entry is removed.
-- Test versions don't do any of this, and never change the old data or the startup setting (see [Test versions](#test-versions)).
-
-The old data isn't deleted or changed. Once you've checked that everything works in TaskbarCal, you can delete these yourself:
-
-- the folder `%LOCALAPPDATA%\Programs\G2WCalendar` (the old exe),
-- the folders `%LOCALAPPDATA%\CalendariBarra` and `%LOCALAPPDATA%\CalendariBarra-prova` (if it exists),
-- the registry keys `HKEY_CURRENT_USER\Software\CalendariBarra` and `HKEY_CURRENT_USER\Software\CalendariBarra-prova` (if it exists).
-
-If you open the old exe again while TaskbarCal is running, it just opens TaskbarCal's calendar and closes.
-
-### Test versions
-
-Only the exe in `%LOCALAPPDATA%\Programs\TaskbarCal` is the installed version. Any `TaskbarCal.exe` opened from another folder (for example, the one `compilar.bat` builds) is a **test version**:
-
-- It shows "(prova)" (test) next to the version number and in the tray icon tooltip.
-- It never reads or changes the startup setting, so it can't leave Windows pointing to a temporary folder. That option is greyed out in its settings.
-- It keeps its own data in `%LOCALAPPDATA%\TaskbarCal-prova` and its own settings in the registry. The first time it opens, it copies your links and settings from the installed version (or, if that has no links yet, from G2W Calendar), without changing them.
-- It doesn't copy the Google connection: you connect it separately. When you disconnect Google in a test version, it doesn't revoke the permission at Google, because that would also disconnect the installed version.
-
-Only one copy runs at a time: opening a test version closes the installed one, and the other way round.
 
 ## Usage
 
@@ -75,13 +90,14 @@ Only one copy runs at a time: opening a test version closes the installed one, a
 | Refresh | Click "Actualitzat a les…" (Updated at…), or <kbd>F5</kbd> |
 | Reconnect Google | Click "Cal tornar a connectar Google" (Google needs reconnecting) |
 | New event | The **+** button, or <kbd>Ctrl</kbd> + <kbd>N</kbd> |
-| Edit or delete an event | Click it (Google events read through the API) |
+| Edit or delete an event | Click it (only events read with the OAuth client) |
+| Settings | The button with sliders, at the top right |
 | Windows notifications | The bell, or <kbd>Win</kbd> + <kbd>N</kbd> |
 | Close | <kbd>Esc</kbd>, or click outside |
 
 ## Creating events
 
-Click **+** at the top of the calendar, or press <kbd>Ctrl</kbd> + <kbd>N</kbd> while it's open. It needs Google connected through the API (not the iCal link): if it isn't, or it needs reconnecting, the app tells you and opens the settings.
+Click **+** at the top of the calendar, or press <kbd>Ctrl</kbd> + <kbd>N</kbd> while it's open. It needs Google connected with an [OAuth client](#with-an-oauth-client-view-create-edit-and-delete), not the iCal link: if it isn't connected, or it needs reconnecting, the app tells you and opens the settings.
 
 The **Nou esdeveniment** (New event) window has a title, **Tot el dia** (All day), start and end (day and time), and a location.
 
@@ -89,7 +105,7 @@ The **Nou esdeveniment** (New event) window has a title, **Tot el dia** (All day
 - When you change the start, the end moves with it and keeps the same duration. You can't save an event that ends before it starts.
 - The title can be empty, like in Google Calendar; it shows up as "(sense títol)" (no title).
 - For all-day events you choose the last day included; the app sends Google the day after, as the API expects.
-- Only one New event window can be open at a time. It doesn't close when you click outside it, so you don't lose what you've typed.
+- Only one New event or Edit event window can be open at a time. It doesn't close when you click outside it, so you don't lose what you've typed.
 
 Keyboard: <kbd>Tab</kbd> moves between fields, <kbd>Enter</kbd> saves and <kbd>Esc</kbd> closes (it asks first if you've changed anything). In the date and time fields you can type (`16/12/2026`, `16/12`, `9:30`, `930`…), use <kbd>↑</kbd> / <kbd>↓</kbd> to change the day or move the time by 15 minutes (<kbd>Page Up</kbd> / <kbd>Page Down</kbd>: a month or an hour), and open the picker with <kbd>Alt</kbd> + <kbd>↓</kbd> or <kbd>F4</kbd>.
 
@@ -112,14 +128,12 @@ Once Google confirms it, the event shows up straight away, is saved to the local
 
 ## Editing and deleting events
 
-Click an event from your Google calendar (connected through the API) and the **Editar esdeveniment** (Edit event) window opens. Moodle events, the other calendar and events from the Google iCal link still open in the browser, as before.
+Click an event from your Google calendar (read with the OAuth client) and the **Editar esdeveniment** (Edit event) window opens. Moodle events, the other calendar and events from the Google iCal link open in the browser instead.
 
 It's the same window as for creating events, with the same fields, checks and keyboard shortcuts (<kbd>Enter</kbd> on the **Obrir a Google Calendar** link opens it instead of saving), plus:
 
 - **Esborrar** (Delete), on the left, away from **Desar** (Save). It asks first, showing the title and the date, with **No** as the default answer.
 - **Obrir a Google Calendar** (Open in Google Calendar), to open the event in your browser.
-
-Only one New event or Edit event window can be open at a time.
 
 ### Before you can edit
 
@@ -160,25 +174,22 @@ Once Google confirms the change, it shows up straight away, the local copy is up
 
 ## Connecting Google Calendar
 
-Instead of the iCal link, the app can read your **primary** Google calendar through the Google Calendar API. It's optional.
+This is the [OAuth client](#with-an-oauth-client-view-create-edit-and-delete) way: the app reads your **primary** Google calendar through the Google Calendar API.
 
 ### How it works
 
-1. In the settings, click **Connectar amb Google** (Connect with Google). The first time, the app asks for the JSON file of your OAuth client (see [Registering your own Google Cloud client](#registering-your-own-google-cloud-client)). It checks the file, saves only the client ID and secret, encrypted, and never changes or deletes the original file.
+1. In the settings, click **Connectar amb Google**. The first time, the app asks for the JSON file of the OAuth client. It checks the file, saves only the client ID and secret, encrypted, and never changes or deletes the original file.
 2. The app opens your usual browser on Google's sign-in page. It uses the OAuth flow for desktop apps with PKCE (S256) and a random `state`.
 3. Google sends the answer back to the app at `http://127.0.0.1:<port>/`, on a free port that only listens on your own computer. A request whose `state` doesn't match is ignored (no code is exchanged) and the app keeps waiting for the right one. The app closes that port as soon as it gets the answer, when you click **Cancel·lar** (Cancel), or after 5 minutes. The settings window keeps working in the meantime.
 4. The settings show the connected account and a **Desconnectar** (Disconnect) button.
 
 While Google is connected:
 
-- It replaces the Google iCal link, so nothing shows up twice. The iCal link stays saved and is used again if you disconnect.
 - It loads from one year ago to two years ahead, and downloads any other month when you go to it. It refreshes every 15 minutes, like the other calendars.
 - It shows all-day and multi-day events, time zones, events without a title (as "(sense títol)") and each occurrence of recurring events. Cancelled events and working location entries aren't shown.
 - For each event it keeps its ID, etag, recurring event ID and link.
 - You can [create](#creating-events), [edit and delete](#editing-and-deleting-events) events in it.
 - If the permission has expired or has been revoked, the app keeps showing the last copy and says **Cal tornar a connectar Google** (Google needs reconnecting). If you're just offline, it says **Google: No hi ha connexió** (No connection) instead.
-
-Moodle and the other calendar keep working through their iCal links.
 
 **Disconnecting** asks for confirmation, then deletes the saved permission and the local copy of the Google calendar. The installed version also revokes the permission at Google; a test version doesn't (see [Test versions](#test-versions)). You can always remove the access yourself at [myaccount.google.com/connections](https://myaccount.google.com/connections).
 
@@ -188,17 +199,17 @@ Only one: `https://www.googleapis.com/auth/calendar.events.owned` (*See, create,
 
 ### Registering your own Google Cloud client
 
-The code doesn't include any client, so you register your own (it's free):
+It's free and takes about ten minutes:
 
 1. Go to [console.cloud.google.com](https://console.cloud.google.com/) and create a project.
 2. In **APIs & Services → Library**, enable the **Google Calendar API**.
 3. In **Google Auth Platform** (the *OAuth consent screen*), set it up for **External** users, with any app name and your email as the support and contact address.
 4. In **Data access**, add the scope `https://www.googleapis.com/auth/calendar.events.owned`.
-5. In **Audience**, while the app is in *Testing*, add your own Google account as a **test user**.
+5. In **Audience**, while the app is in *Testing*, add your own Google account as a **test user**, and the account of anyone you'll share the client with.
 6. In **Clients**, create a client of type **Desktop app** and download its JSON file. Don't add redirect URIs: desktop clients accept `127.0.0.1` on any port.
 7. In TaskbarCal, click **Connectar amb Google** and choose that JSON file.
 
-Keep the JSON file private and out of the repository (`.gitignore` already ignores `client_secret*.json`). While the app is in *Testing*, Google makes the permission expire after 7 days, so you'll see "Cal tornar a connectar Google" once a week. Publishing the app in **Audience** avoids that; until Google verifies it, the sign-in page warns that the app isn't verified, which you can accept for your own account.
+Keep the JSON file private (see the [warning above](#with-an-oauth-client-view-create-edit-and-delete)). While the app is in *Testing*, Google makes the permission expire after 7 days, so you'll see "Cal tornar a connectar Google" once a week. Publishing the app in **Audience** avoids that, but the sign-in page keeps saying that the app isn't verified until Google verifies it.
 
 To publish the app, Google first asks you to fill in these fields in **Branding**:
 
@@ -219,7 +230,7 @@ Limitations: a Windows update may change the taskbar, and taps on a touchscreen 
 
 ## Privacy
 
-Anyone who has your links can see your calendars. The app only connects to the addresses you've entered and, if you connect Google, to Google's fixed addresses (always over HTTPS). There are no calendar links, clients or keys in the code, and no key, code or token is ever written to a log or an error message. The [privacy policy](docs/privacy.html) has the details.
+The app only connects to the addresses you've entered and, if you connect Google, to Google's fixed addresses, always over HTTPS. There's no server of its own and no analytics. There are no calendar links, clients or keys in the code, and no key, code or token is ever written to a log or an error message. The [privacy policy](docs/privacy.html) has the details.
 
 ### What's stored and where
 
@@ -250,11 +261,12 @@ The access token is only kept in memory and is renewed automatically. Preference
 
 - **A malicious program running as your same Windows user.** It can read what you can read (DPAPI decrypts for any program running as you), replace the exe in `%LOCALAPPDATA%\Programs\TaskbarCal`, or watch your screen. No app running as a normal user can prevent that; keep your antivirus on and don't run programs you don't trust.
 - **Someone who has your iCal links.** They're secret addresses: anyone who has them can read those calendars without the app. If one leaks, reset it in Google Calendar or Moodle.
+- **Someone who has your OAuth client's JSON file.** It doesn't let them read your calendar, but they can pass their own program off as your client. If it leaks, delete that client in Google Cloud and create a new one.
 - **Someone using your unlocked computer.**
 
 ### Why Windows may warn you (SmartScreen)
 
-The exe is built on your own computer and isn't signed with a code-signing certificate, so Windows has no reputation for it. If you download a build (for example a `.zip` from someone else), Windows marks it as coming from the internet and SmartScreen may say it "protected your PC", and Microsoft Defender may upload the file for a closer look. That's expected for a new, unsigned program; it isn't a detection. The safest way is to build it yourself with `installar.bat`, from code you can read. The app doesn't try to hide from or get around the antivirus.
+Nothing here is signed with a code-signing certificate, so Windows has no reputation for it. Files you download (the ZIP and everything extracted from it, including `installar.bat`) are marked as coming from the internet, and SmartScreen may say it "protected your PC"; Microsoft Defender may also upload a file for a closer look. That's expected for a new, unsigned program; it isn't a detection. `installar.bat` builds the exe on your own computer from the code in the folder, which you can read first. The app doesn't try to hide from or get around the antivirus.
 
 ### Reporting a security problem
 
@@ -278,11 +290,39 @@ C# 5 with Windows Forms, no dependencies: it builds with the `csc.exe` that ship
 | `src/Clock.cs` | Finds the clock and intercepts its click |
 | `src/Settings.cs` | Settings |
 | `src/Theme.cs` | Windows colours, system functions and Catalan strings |
-| `src/App.cs` | Icon, shortcut and updates |
+| `src/App.cs` | Icon, shortcut, updates and the version number |
 | `src/Install.cs` | Installed version or test version, their separate data, and copying the data from G2W Calendar |
-| `tests/Proves.cs` | Tests for the parser, the clock, the installed/test versions, copying the data from G2W Calendar, the Google connection and creating, editing and deleting events, with made-up data and without connecting to Google (`provar.bat`) |
+| `src/app.rc`, `src/app.manifest`, `src/app.res` | Icon, version information and manifest; `app.res` is built from `app.rc` (with `app.ico` and `app.manifest`) using `windres` |
+| `tests/Proves.cs` | Tests for the parser, the clock, the installed/test versions, copying the data from G2W Calendar, the Google connection, creating, editing and deleting events, and the version number being the same everywhere, with made-up data and without connecting to Google (`provar.bat`) |
 | `installar.bat` | Builds and installs the app |
 | `compilar.bat` | Builds a test version in the code folder |
+
+## Test versions
+
+Only the exe in `%LOCALAPPDATA%\Programs\TaskbarCal` is the installed version. Any `TaskbarCal.exe` opened from another folder (for example, the one `compilar.bat` builds) is a **test version**:
+
+- It shows "(prova)" (test) next to the version number and in the tray icon tooltip.
+- It never reads or changes the startup setting, so it can't leave Windows pointing to a temporary folder. That option is greyed out in its settings.
+- It keeps its own data in `%LOCALAPPDATA%\TaskbarCal-prova` and its own settings in the registry. The first time it opens, it copies your links and settings from the installed version (or, if that has no links yet, from G2W Calendar), without changing them.
+- It doesn't copy the Google connection: you connect it separately. When you disconnect Google in a test version, it doesn't revoke the permission at Google, because that would also disconnect the installed version.
+
+Only one copy runs at a time: opening a test version closes the installed one, and the other way round.
+
+## Coming from G2W Calendar
+
+TaskbarCal used to be called G2W Calendar (`CalendariBarra.exe`). Install TaskbarCal as in the [quick start](#quick-start); `installar.bat` closes the old app if it's running. The first time the installed TaskbarCal opens:
+
+- If its data folder is still empty, it copies from `%LOCALAPPDATA%\CalendariBarra` your links, the local copies, the Google client and the Google permission, and from `HKEY_CURRENT_USER\Software\CalendariBarra` your settings. It checks that every copied file can be read before using it, and it only does this once. If it already has data of its own, it copies nothing.
+- If the old app opened when Windows started, TaskbarCal opens instead, and the old startup entry is removed.
+- Test versions don't do any of this, and never change the old data or the startup setting.
+
+The old data isn't deleted or changed. Once you've checked that everything works in TaskbarCal, you can delete these yourself:
+
+- the folder `%LOCALAPPDATA%\Programs\G2WCalendar` (the old exe),
+- the folders `%LOCALAPPDATA%\CalendariBarra` and `%LOCALAPPDATA%\CalendariBarra-prova` (if it exists),
+- the registry keys `HKEY_CURRENT_USER\Software\CalendariBarra` and `HKEY_CURRENT_USER\Software\CalendariBarra-prova` (if it exists).
+
+If you open the old exe again while TaskbarCal is running, it just opens TaskbarCal's calendar and closes.
 
 ## Licence
 
