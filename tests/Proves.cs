@@ -804,10 +804,49 @@ static void Editing(){
   // 412 amb altres canvis: no sobreescriu, avisa i deixa triar
   s=new GServer(Ev("ev1","")); ed=new EventEditor("ev1",null); ed.Load(s.Send,acc); s.Elsewhere("location","Una altra aula");
   d=ed.Base.Copy(); d.Title="El meu títol"; r=ed.Save(s.Send,acc,d,Mad);
-  T("412 amb altres canvis: no sobreescriu",r.Outcome==EditOutcome.Conflict&&r.Message==EventEditor.ConflictMsg&&ed.Latest!=null&&Json.Str(s.Item,"summary")=="Reunió secreta"&&Json.Str(s.Item,"location")=="Una altra aula"&&s.Writes==1,true);
-  ed.UseLatest(); T("412: carregar la versio de Google",ed.Base.Location=="Una altra aula"&&ed.Etag==s.Etag,true);
-  r=ed.Save(s.Send,acc,d,Mad);
-  T("412: desar igualment la seva",r.Outcome==EditOutcome.Saved&&Json.Str(s.Item,"summary")=="El meu títol"&&Json.Str(s.Item,"location")=="Aula 3"&&s.Log[s.Log.Count-1].StartsWith("PATCH \"e2\"")&&s.Writes==2,true);
+  T("412 amb altres canvis: no sobreescriu",r.Outcome==EditOutcome.Conflict&&ed.Latest!=null&&Json.Str(s.Item,"summary")=="Reunió secreta"&&Json.Str(s.Item,"location")=="Una altra aula"&&s.Writes==1,true);
+  T("412: diu quin camp ha canviat Google, sense el contingut",r.Message==EventEditor.ConflictText(Draft.PlaceChanged)&&r.Message.Contains("Ha canviat: lloc.")&&!r.Message.Contains("Una altra aula")&&!r.Message.Contains("Aula 3"),true);
+  ed.KeepMine(); r=ed.Save(s.Send,acc,d,Mad);
+  T("412 en camps diferents: desar la meva nomes posa el titol",r.Outcome==EditOutcome.Saved&&Json.Str(s.Item,"summary")=="El meu títol"&&Json.Str(s.Item,"location")=="Una altra aula"&&s.Log[s.Log.Count-1].StartsWith("PATCH \"e2\"")&&Json.Obj(s.Bodies[s.Bodies.Count-1]).Count==1&&s.Writes==2,true);
+  // Usar la de Google: la versio nova passa a ser el punt de partida
+  s=new GServer(Ev("ev1","")); ed=new EventEditor("ev1",null); ed.Load(s.Send,acc); s.Elsewhere("location","Una altra aula"); ed.Save(s.Send,acc,d,Mad);
+  ed.TakeGoogle(); T("412: carregar la versio de Google",ed.Base.Location=="Una altra aula"&&ed.Orig.Location=="Una altra aula"&&ed.Etag==s.Etag,true);
+  r=ed.Save(s.Send,acc,ed.Base.Copy(),Mad); T("412: la de Google sense tocar no envia res",r.Outcome==EditOutcome.NoChanges&&s.Writes==1,true);
+  // L'hora canviada des d'un altre lloc es manté si l'usuari nomes ha canviat el titol
+  Func<string,Dictionary<string,object>> At=t=>new Dictionary<string,object>{{"dateTime","2026-12-16T"+t+":00+01:00"},{"timeZone","Europe/Madrid"}};
+  s=new GServer(Ev("ev1","")); ed=new EventEditor("ev1",null); ed.Load(s.Send,acc); s.Elsewhere("start",At("12:00")); s.Elsewhere("end",At("13:00"));
+  d=ed.Base.Copy(); d.Title="Nomes el titol"; r=ed.Save(s.Send,acc,d,Mad);
+  T("412: Ha canviat: data i hora",r.Outcome==EditOutcome.Conflict&&r.Message.Contains("Ha canviat: data i hora.")&&!r.Message.Contains("12:00"),true);
+  ed.KeepMine(); r=ed.Save(s.Send,acc,d,Mad);
+  T("412: no torna a posar l'hora antiga",r.Outcome==EditOutcome.Saved&&Json.Str(Json.Sub(s.Item,"start"),"dateTime")=="2026-12-16T12:00:00+01:00"&&Json.Str(Json.Sub(s.Item,"end"),"dateTime")=="2026-12-16T13:00:00+01:00"&&Json.Str(s.Item,"summary")=="Nomes el titol"&&Json.Obj(s.Bodies[s.Bodies.Count-1]).Count==1,true);
+  // El mateix camp: guanya el de l'usuari, i la resta es queda com la te Google
+  s=new GServer(Ev("ev1","")); ed=new EventEditor("ev1",null); ed.Load(s.Send,acc); s.Elsewhere("summary","De Google"); s.Elsewhere("colorId","9");
+  d=ed.Base.Copy(); d.Title="El meu"; r=ed.Save(s.Send,acc,d,Mad);
+  T("412 al mateix camp: Ha canviat: titol",r.Outcome==EditOutcome.Conflict&&r.Message.Contains("Ha canviat: títol.")&&!r.Message.Contains("De Google"),true);
+  ed.KeepMine(); r=ed.Save(s.Send,acc,d,Mad);
+  T("412 al mateix camp: desar la meva",r.Outcome==EditOutcome.Saved&&Json.Str(s.Item,"summary")=="El meu"&&Json.Str(s.Item,"location")=="Aula 3"&&Json.Str(s.Item,"colorId")=="9",true);
+  // Inici, final i tot el dia van junts
+  s=new GServer(Ev("ev1","")); ed=new EventEditor("ev1",null); ed.Load(s.Send,acc); s.Elsewhere("end",At("12:00"));
+  d=ed.Base.Copy(); d.AllDay=true; ed.Save(s.Send,acc,d,Mad); ed.KeepMine(); r=ed.Save(s.Send,acc,d,Mad);
+  T("412 i l'usuari passa a tot el dia: tot el bloc es seu",r.Outcome==EditOutcome.Saved&&NotBoth(Json.Sub(s.Item,"start"))&&NotBoth(Json.Sub(s.Item,"end"))&&Json.Str(Json.Sub(s.Item,"start"),"date")=="2026-12-16"&&Json.Str(Json.Sub(s.Item,"end"),"date")=="2026-12-17",true);
+  s=new GServer(Ev("ev1","")); ed=new EventEditor("ev1",null); ed.Load(s.Send,acc); s.Elsewhere("start",At("09:00"));
+  d=ed.Base.Copy(); d.EndTime=new TimeSpan(12,0,0); ed.Save(s.Send,acc,d,Mad); ed.KeepMine(); r=ed.Save(s.Send,acc,d,Mad);
+  T("412: l'usuari canvia el final i Google l'inici, queda el bloc de l'usuari",r.Outcome==EditOutcome.Saved&&Json.Str(Json.Sub(s.Item,"start"),"dateTime")=="2026-12-16T10:00:00+01:00"&&Json.Str(Json.Sub(s.Item,"end"),"dateTime")=="2026-12-16T12:00:00+01:00",true);
+  s=new GServer(Ev("ev1","")); ed=new EventEditor("ev1",null); ed.Load(s.Send,acc); s.Elsewhere("start",At("09:00")); s.Elsewhere("location","Una altra");
+  d=ed.Base.Copy(); d.Title="Meu"; ed.Save(s.Send,acc,d,Mad); ed.KeepMine(); r=ed.Save(s.Send,acc,d,Mad);
+  T("412: si l'usuari no toca les dates, es queden les de Google",r.Outcome==EditOutcome.Saved&&Json.Str(Json.Sub(s.Item,"start"),"dateTime")=="2026-12-16T09:00:00+01:00"&&Json.Str(Json.Sub(s.Item,"end"),"dateTime")=="2026-12-16T11:00:00+01:00"&&Json.Str(s.Item,"location")=="Una altra",true);
+  // Dos conflictes seguits
+  s=new GServer(Ev("ev1","")); ed=new EventEditor("ev1",null); ed.Load(s.Send,acc); s.Elsewhere("location","Primer canvi");
+  d=ed.Base.Copy(); d.Title="El meu títol"; r=ed.Save(s.Send,acc,d,Mad); bool c1=r.Outcome==EditOutcome.Conflict&&r.Message.Contains("Ha canviat: lloc.");
+  ed.KeepMine(); s.Elsewhere("start",At("15:00")); s.Elsewhere("end",At("16:00")); r=ed.Save(s.Send,acc,d,Mad);
+  T("dos conflictes: el segon diu nomes el que ha canviat despres",c1&&r.Outcome==EditOutcome.Conflict&&r.Message.Contains("Ha canviat: data i hora.")&&!r.Message.Contains("lloc,")&&!r.Message.Contains("lloc."),true);
+  ed.KeepMine(); r=ed.Save(s.Send,acc,d,Mad);
+  T("dos conflictes: nomes el titol, i la resta com la te Google",r.Outcome==EditOutcome.Saved&&Json.Str(s.Item,"summary")=="El meu títol"&&Json.Str(s.Item,"location")=="Primer canvi"&&Json.Str(Json.Sub(s.Item,"start"),"dateTime")=="2026-12-16T15:00:00+01:00"&&Json.Obj(s.Bodies[s.Bodies.Count-1]).Count==1&&s.Writes==3,true);
+  // Els textos del conflicte
+  T("ha canviat: diversos camps",EventEditor.WhatChanged(Draft.TitleChanged|Draft.PlaceChanged|Draft.StartChanged)=="Ha canviat: títol, lloc, data i hora. "&&EventEditor.WhatChanged(Draft.TitleChanged|Draft.PlaceChanged)=="Ha canviat: títol i lloc. "&&EventEditor.WhatChanged(Draft.EndChanged)=="Ha canviat: data i hora. "&&EventEditor.WhatChanged(0).Contains("no es veu"),true);
+  s=new GServer(Ev("ev1","")); ed=new EventEditor("ev1",null); ed.Load(s.Send,acc); s.Elsewhere("description","Una altra");
+  d=ed.Base.Copy(); d.Title="x"; r=ed.Save(s.Send,acc,d,Mad);
+  T("412 per un camp que no es veu",r.Outcome==EditOutcome.Conflict&&r.Message.Contains("no es veu")&&!r.Message.Contains("Una altra"),true);
   // 412 i ara no es pot editar (algu hi ha posat convidats)
   s=new GServer(Ev("ev1","")); ed=new EventEditor("ev1",null); ed.Load(s.Send,acc); s.Elsewhere("attendees",Guests());
   r=ed.Save(s.Send,acc,d,Mad); T("412 i ara amb convidats: no s'envia",r.Outcome==EditOutcome.Blocked&&r.Message.EndsWith(EventEditor.Guests)&&s.Writes==1&&!ed.Editable,true);
@@ -902,7 +941,7 @@ static void Editing(){
 
 // Tots els missatges que pot donar EventEditor amb cada codi de Google, amb i sense un intent dubtos abans
 static List<string> EditMessages(){
- var all=new HashSet<string>(NewEventForm.EditTexts); foreach(string x in EventEditor.Reasons)all.Add(x);
+ var all=new HashSet<string>(NewEventForm.EditTexts); foreach(string x in EventEditor.Reasons)all.Add(x); foreach(string x in EventEditor.ConflictTexts())all.Add(x);
  string tmp=Path.Combine(Path.GetTempPath(),"G2W-proves-"+Guid.NewGuid().ToString("N"));
  try{
   Action<EditResult> add=r=>{if(r!=null&&r.Message!=null)all.Add(r.Message);};
@@ -997,14 +1036,34 @@ static void EditFormTests(){
   s=new GServer(Ev("ev1",""));
   using(var f=EditForm(st,OccOf(Ev("ev1","")),1f,wa,s,acc)){ IntPtr h=f.Handle; f.StartLoad(); s.Elsewhere("location","Una altra aula");
    f.TitleField.Box.Text="El meu"; f.Save();
-   T("conflicte: conserva el que s'ha escrit",f.State==NewEventForm.Mode.Conflict&&f.TitleField.Box.Text=="El meu"&&!f.TitleField.ReadOnly&&f.UseGoogleShown&&!f.DeleteShown&&f.SaveButton.Text=="Desar la meva"&&f.Message==EventEditor.ConflictMsg,true);
+   T("conflicte: conserva el que s'ha escrit",f.State==NewEventForm.Mode.Conflict&&f.TitleField.Box.Text=="El meu"&&!f.TitleField.ReadOnly&&f.UseGoogleShown&&!f.DeleteShown&&f.SaveButton.Text=="Desar la meva"&&f.Message==EventEditor.ConflictText(Draft.PlaceChanged),true);
    T("conflicte: els botons no es trepitgen",f.UseGoogleBtn.Right<f.CancelBtn.Left&&f.CancelBtn.Right<f.SaveButton.Left&&f.SaveButton.Right<=f.ClientSize.Width,true);
    int w=s.Writes; f.UseGoogle();
    T("conflicte: carregar la de Google",f.State==NewEventForm.Mode.Ready&&f.PlaceField.Box.Text=="Una altra aula"&&f.TitleField.Box.Text=="Reunió secreta"&&s.Writes==w&&f.DeleteShown&&!f.UseGoogleShown&&f.SaveButton.Text=="Desar",true); }
   s=new GServer(Ev("ev1",""));
   using(var f=EditForm(st,OccOf(Ev("ev1","")),1f,wa,s,acc)){ IntPtr h=f.Handle; f.StartLoad(); s.Elsewhere("location","Una altra aula");
    f.TitleField.Box.Text="El meu"; f.Save(); f.Save();
-   T("conflicte: desar la seva",f.IsDisposed&&Json.Str(s.Item,"summary")=="El meu"&&Json.Str(s.Item,"location")=="Aula 3",true); }
+   T("conflicte: desar la seva nomes posa el que ha canviat",f.IsDisposed&&Json.Str(s.Item,"summary")=="El meu"&&Json.Str(s.Item,"location")=="Una altra aula",true); }
+  // Dos conflictes seguits a la finestra
+  s=new GServer(Ev("ev1",""));
+  using(var f=EditForm(st,OccOf(Ev("ev1","")),1f,wa,s,acc)){ IntPtr h=f.Handle; f.StartLoad(); s.Elsewhere("location","Primer canvi");
+   f.TitleField.Box.Text="El meu"; f.Save(); bool c1=f.State==NewEventForm.Mode.Conflict;
+   s.Elsewhere("start",new Dictionary<string,object>{{"dateTime","2026-12-16T15:00:00+01:00"}}); s.Elsewhere("end",new Dictionary<string,object>{{"dateTime","2026-12-16T16:00:00+01:00"}});
+   f.Save();
+   T("finestra: segon conflicte, conserva el text",c1&&f.State==NewEventForm.Mode.Conflict&&f.TitleField.Box.Text=="El meu"&&f.Message.Contains("Ha canviat: data i hora.")&&f.UseGoogleShown,true);
+   f.Save();
+   T("finestra: segon conflicte, desar la meva",f.IsDisposed&&Json.Str(s.Item,"summary")=="El meu"&&Json.Str(s.Item,"location")=="Primer canvi"&&Json.Str(Json.Sub(s.Item,"start"),"dateTime")=="2026-12-16T15:00:00+01:00",true); }
+  // Enter amb el focus a l'enllac l'obre i no desa
+  s=new GServer(Ev("ev1","")); string opened=null;
+  using(var f=EditForm(st,OccOf(Ev("ev1","")),1f,wa,s,acc)){ IntPtr h=f.Handle; f.StartLoad(); f.OpenUrl=u=>opened=u; f.TitleField.Box.Text="Canviat";
+   T("enter a l'enllac: l'obre i no desa",f.EnterKey(f.OpenLink)&&opened!=null&&opened.StartsWith("https://www.google.com/calendar/event?eid=x")&&s.Writes==0&&!f.IsDisposed&&f.State==NewEventForm.Mode.Ready&&f.TitleField.Box.Text=="Canviat",true);
+   T("enter a un boto: el boto fa la seva feina",!f.EnterKey(f.CancelBtn)&&s.Writes==0,true);
+   s.Elsewhere("location","Una altra"); f.EnterKey(f.TitleField.Box); opened=null;
+   T("enter en un camp desa; en un conflicte, no",f.State==NewEventForm.Mode.Conflict&&s.Writes==1&&f.EnterKey(f.TitleField.Box)&&s.Writes==1&&opened==null,true);
+   T("enter a l'enllac tambe en un conflicte",f.EnterKey(f.OpenLink)&&opened!=null&&s.Writes==1&&f.State==NewEventForm.Mode.Conflict,true); }
+  s=new GServer(Ev("ev1",""));
+  using(var f=EditForm(st,OccOf(Ev("ev1","")),1f,wa,s,acc)){ IntPtr h=f.Handle; f.StartLoad(); f.OpenUrl=u=>{}; f.TitleField.Box.Text="Per Enter";
+   f.EnterKey(f.TitleField.Box); T("enter des d'un camp desa",f.IsDisposed&&Json.Str(s.Item,"summary")=="Per Enter",true); }
   // Tancar amb un resultat dubtos: avisa i actualitza Google
   s=new GServer(Ev("ev1",""));
   using(var f=EditForm(st,OccOf(Ev("ev1","")),1f,wa,s,acc)){ IntPtr h=f.Handle; f.StartLoad(); s.DropNext=true; f.TitleField.Box.Text="Tallat"; f.Save();
@@ -1015,7 +1074,7 @@ static void EditFormTests(){
   // Hi cap tot a 100%, 125% i 150%
   var msgs=EditMessages();
   Console.WriteLine("   editar: missatges diferents: "+msgs.Count+", el mes llarg de "+msgs.Max(x=>x.Length)+" caracters");
-  T("editar: s'han recollit els missatges",msgs.Count>=30&&msgs.Contains(EventEditor.ConflictMsg)&&msgs.Contains(EventEditor.GoneMsg),true);
+  T("editar: s'han recollit els missatges",msgs.Count>=30&&msgs.Contains(EventEditor.ConflictText(Draft.PlaceChanged))&&EventEditor.ConflictTexts().All(x=>msgs.Contains(x))&&msgs.Contains(EventEditor.GoneMsg),true);
   var scales=new[]{new{n="100%",k=1f,wa=new System.Drawing.Rectangle(0,0,1920,1032)},new{n="125%",k=1.25f,wa=new System.Drawing.Rectangle(0,0,1920,1020)},new{n="150%",k=1.5f,wa=new System.Drawing.Rectangle(0,0,1920,1008)}};
   Func<System.Windows.Forms.Button,bool> fitsText=b=>System.Windows.Forms.TextRenderer.MeasureText(b.Text,b.Font).Width<=b.Width-4;
   foreach(var sc in scales) foreach(bool rep in new[]{false,true}){
