@@ -33,7 +33,7 @@ G2W Calendar is now **TaskbarCal for Google Calendar**.
 ### Changed
 
 - The README is now in English.
-- Google events open in the browser with the connected account.
+- Clicking an event from Google (read with the OAuth client) opens the Edit event window instead of the browser. Its **Obrir a Google Calendar** (Open in Google Calendar) link opens the event with the connected Google account.
 - The settings window always fits on the screen and scrolls if needed.
 
 ### Security
@@ -48,6 +48,9 @@ G2W Calendar is now **TaskbarCal for Google Calendar**.
 
 ### Added
 
+- Opens when you click the clock on the taskbar, instead of the Windows calendar.
+- A button that opens Windows notifications, which used to come up with that same click.
+- The window slides in like the Windows calendar.
 - Opening a new exe closes the copy that was already running and takes its place, so updating doesn't need closing the app first.
 - The settings show the version number.
 
@@ -61,4 +64,4 @@ First version.
 - Recurring events, exceptions, time zones and daylight saving time changes.
 - Refreshes every 15 minutes and shows the last saved copy when you're offline.
 - Uses your Windows colours and light or dark theme.
-- Opens when you click the taskbar clock, from the tray icon or with <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>C</kbd>, with a button for Windows notifications and the Windows slide-in animation.
+- Opens from its day icon in the notification area, next to the clock, or with <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>C</kbd>.
