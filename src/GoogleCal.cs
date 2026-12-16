@@ -17,7 +17,7 @@ namespace CalendariBarra
         public DateTime Start, End;
         /// <summary>L'element original, per desar-lo a la còpia local.</summary>
         public Dictionary<string, object> Raw;
-        /// <summary>Si l'ha creat l'app, el número de GoogleCal.Version d'aquell moment (si no, 0).</summary>
+        /// <summary>Si l'ha creat o canviat l'app, el número de GoogleCal.Version d'aquell moment (si no, 0).</summary>
         public int Added;
 
         public bool Cancelled { get { return Status == "cancelled"; } }
@@ -130,15 +130,19 @@ namespace CalendariBarra
     public class GoogleCal
     {
         public const string CacheFile = "gcal.cau";
-        const string Fields = "summary,nextPageToken,items(id,etag,status,summary,location,start,end,recurringEventId,htmlLink,eventType)";
+        /// <summary>Els camps de cada esdeveniment que es fan servir i es desen a la còpia local.</summary>
+        public const string ItemFields = "id,etag,status,summary,location,start,end,recurringEventId,htmlLink,eventType";
+        const string Fields = "summary,nextPageToken,items(" + ItemFields + ")";
         public const int MaxPages = 500;
 
         public readonly Dictionary<string, GEvent> Events = new Dictionary<string, GEvent>(StringComparer.Ordinal);
         /// <summary>Intervals (UTC) baixats en aquesta sessió.</summary>
         public readonly List<KeyValuePair<DateTime, DateTime>> Fresh = new List<KeyValuePair<DateTime, DateTime>>();
         public string Account;
-        /// <summary>Puja cada cop que l'app hi afegeix un esdeveniment que acaba de crear.</summary>
+        /// <summary>Puja cada cop que l'app hi afegeix, hi canvia o n'esborra un esdeveniment.</summary>
         public int Version;
+        /// <summary>Els esdeveniments que l'app ha creat, canviat o esborrat, amb el Version d'aquell moment.</summary>
+        readonly Dictionary<string, int> local = new Dictionary<string, int>(StringComparer.Ordinal);
 
         /// <summary>D'un any enrere a dos anys endavant, en UTC.</summary>
         public static void Window(DateTime today, out DateTime a, out DateTime b)
@@ -147,7 +151,7 @@ namespace CalendariBarra
             b = Calendar.ToUtc(today.Date.AddYears(2), null);
         }
 
-        public void Clear() { Events.Clear(); Fresh.Clear(); Account = null; }
+        public void Clear() { Events.Clear(); Fresh.Clear(); local.Clear(); Account = null; }
 
         /// <summary>Totes les pàgines d'events.list entre a i b (UTC). Es crida des d'un fil secundari.</summary>
         public static List<Dictionary<string, object>> Download(HttpSend http, GoogleAccount acc, DateTime a, DateTime b, out string summary)
@@ -177,7 +181,8 @@ namespace CalendariBarra
 
         /// <summary>
         /// Posa al dia l'interval [a, b): treu els esdeveniments que hi queden del tot dins i hi posa els que ha donat Google.
-        /// <paramref name="since"/> és el Version de quan es va començar a baixar: el que l'app ha creat després no hi podia ser i es queda.
+        /// <paramref name="since"/> és el Version de quan es va començar a baixar: el que l'app ha creat, canviat o esborrat després
+        /// no hi podia ser, i es queda com l'app l'ha deixat (ni torna la versió d'abans ni reapareix l'esborrat).
         /// </summary>
         public void Merge(DateTime a, DateTime b, List<Dictionary<string, object>> items, int since)
         {
@@ -193,6 +198,8 @@ namespace CalendariBarra
             foreach (string id in gone) Events.Remove(id);
             foreach (Dictionary<string, object> it in items)
             {
+                int at; string iid = Json.Str(it, "id");
+                if (iid != null && local.TryGetValue(iid, out at) && at > since) continue; // l'app l'ha tocat després de demanar-ho
                 GEvent e = GEvent.From(it);
                 if (e == null) { string id = Json.Str(it, "id"); if (id != null) Events.Remove(id); continue; }
                 if (e.Cancelled) Events.Remove(e.Id); else Events[e.Id] = e;
@@ -200,14 +207,41 @@ namespace CalendariBarra
             Ranges.Add(Fresh, a, b);
         }
 
-        /// <summary>Hi afegeix l'esdeveniment que Google acaba de confirmar. Retorna null si no s'ha de mostrar.</summary>
+        /// <summary>
+        /// Hi afegeix (o hi substitueix) l'esdeveniment que Google acaba de confirmar. Retorna null si no s'ha de mostrar.
+        /// Només se'n desen els camps de la llista (ItemFields): res més del que Google hagi donat.
+        /// </summary>
         public GEvent Add(Dictionary<string, object> item)
         {
-            GEvent e = item == null ? null : GEvent.From(item);
+            GEvent e = item == null ? null : GEvent.From(Trim(item));
             if (e == null || e.Cancelled) return null;
             e.Added = ++Version;
+            local[e.Id] = e.Added;
             Events[e.Id] = e;
             return e;
+        }
+
+        /// <summary>Google confirma que ja no hi és (esborrat des de l'app o des d'un altre lloc). Retorna l'esdeveniment que hi havia, o null.</summary>
+        public GEvent Remove(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            GEvent e;
+            Events.TryGetValue(id, out e);
+            Events.Remove(id);
+            local[id] = ++Version;
+            return e;
+        }
+
+        /// <summary>Una còpia amb només els camps d'ItemFields.</summary>
+        public static Dictionary<string, object> Trim(Dictionary<string, object> item)
+        {
+            var d = new Dictionary<string, object>();
+            foreach (string k in ItemFields.Split(','))
+            {
+                object v;
+                if (item.TryGetValue(k, out v)) d[k] = v;
+            }
+            return d;
         }
 
         /// <summary>Les aparicions que toquen [from, to), en hora local.</summary>

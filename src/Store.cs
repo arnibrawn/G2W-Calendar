@@ -84,6 +84,17 @@ namespace CalendariBarra
             return e.AllDay ? e.Start.Date : GEvent.Local(e.Start).Date;
         }
 
+        /// <summary>
+        /// Google confirma que l'esdeveniment ja no hi és: el treu i desa la còpia local.
+        /// Si mentrestant s'ha connectat o desconnectat un compte, no el toca.
+        /// </summary>
+        public void RemoveGoogle(string id, int epoch)
+        {
+            if (epoch != GoogleEpoch || !Google.Connected) return;
+            GCal.Remove(id);
+            try { Write(GoogleCal.CacheFile, GCal.Save()); } catch (Exception) { } // sense còpia, però es veu igual
+        }
+
         /// <summary>Després de connectar: comença de zero, per no barrejar comptes.</summary>
         public void GoogleConnected(TokenSet t)
         {
