@@ -14,6 +14,8 @@ namespace CalendariBarra
         public bool AllDay, Deadline;
         public string Title = "", Sub = "", Category = "", Link;
         public int Source;
+        /// <summary>Només els de l'API de Google: caldran per editar l'esdeveniment.</summary>
+        public string Id, Etag, RecurringId;
     }
 
     public class Rule

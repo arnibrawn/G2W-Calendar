@@ -10,7 +10,7 @@ set "OBRA=%TEMP%\G2WCalendar-installar"
 rem 1. Compila a part: si falla, la versio installada queda com estava
 if exist "%OBRA%" rd /s /q "%OBRA%"
 mkdir "%OBRA%" || goto :no_compila
-"%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /optimize+ /out:"%OBRA%\CalendariBarra.exe" /win32res:src\app.res /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Security.dll /r:System.Xml.dll /r:System.Core.dll src\*.cs
+"%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /optimize+ /out:"%OBRA%\CalendariBarra.exe" /win32res:src\app.res /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Security.dll /r:System.Xml.dll /r:System.Core.dll /r:System.Web.Extensions.dll src\*.cs
 if errorlevel 1 goto :no_compila
 if not exist "%OBRA%\CalendariBarra.exe" goto :no_compila
 

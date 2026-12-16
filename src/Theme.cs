@@ -113,12 +113,15 @@ namespace CalendariBarra
 
         public static void Attr(IntPtr h, int attr, int v) { try { if (IsWindows) DwmSetWindowAttribute(h, attr, ref v, 4); } catch (Exception) { } }
 
-        public static void Open(string url)
+        public static void Open(string url) { TryOpen(url); }
+
+        /// <summary>Obre l'adreça al navegador. Diu si s'ha pogut.</summary>
+        public static bool TryOpen(string url)
         {
             Uri u;
-            if (!Uri.TryCreate(url, UriKind.Absolute, out u) || (u.Scheme != "https" && u.Scheme != "http")) return;
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true }); }
-            catch (Exception) { }
+            if (!Uri.TryCreate(url, UriKind.Absolute, out u) || (u.Scheme != "https" && u.Scheme != "http")) return false;
+            try { using (System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true })) { } return true; }
+            catch (Exception) { return false; }
         }
 
         public static GraphicsPath Round(RectangleF r, float d)

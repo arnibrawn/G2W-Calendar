@@ -1,5 +1,6 @@
 // Punt d'entrada: icona de la safata, drecera de teclat i actualitzacions periòdiques.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -79,6 +80,7 @@ namespace CalendariBarra
             IntPtr force = fly.Handle; // cal per poder-hi tornar des d'altres fils
             fly.SettingsWanted += delegate { OpenSettings(); };
             fly.RefreshWanted += delegate { Refresh(); };
+            fly.RangeShown += Extend;
 
             var menu = new ContextMenuStrip();
             menu.Items.Add("Obrir el calendari", null, delegate { Show(); });
@@ -135,11 +137,12 @@ namespace CalendariBarra
         {
             lastTry = DateTime.Now;
             int gen = ++generation; pending = 0;
-            foreach (Source s in store.Sources) if (s.Url != "") pending++;
-            fly.Busy = pending > 0; fly.Invalidate();
+            foreach (Source s in store.Sources) if (store.UsesIcal(s)) pending++;
+            if (store.Google.Connected) { pending++; RefreshGoogle(gen); }
+            fly.Busy = pending > 0 || extending > 0; fly.Invalidate();
             foreach (Source src in store.Sources)
             {
-                if (src.Url == "") continue;
+                if (!store.UsesIcal(src)) continue;
                 Source s = src; string url = s.Url;
                 ThreadPool.QueueUserWorkItem(delegate
                 {
@@ -149,15 +152,92 @@ namespace CalendariBarra
                         fly.BeginInvoke((Action)delegate
                         {
                             if (gen != generation || s.Url != url) return; // resposta d'una petició antiga
-                            s.Error = err;
+                            if (store.UsesIcal(s)) s.Error = err;
                             if (c != null) { s.Cal = c; store.LastOk = DateTime.Now; }
-                            if (--pending == 0) fly.Busy = false;
-                            fly.Reload();
+                            Done();
                         });
                     }
                     catch (InvalidOperationException) { }
                 });
             }
+        }
+
+        void Done()
+        {
+            if (pending > 0) pending--;
+            fly.Busy = pending > 0 || extending > 0;
+            fly.Reload();
+        }
+
+        // ---- Google per l'API ----
+        int extending; DateTime extendFailed = DateTime.MinValue;
+        readonly List<KeyValuePair<DateTime, DateTime>> asking = new List<KeyValuePair<DateTime, DateTime>>();
+
+        /// <summary>D'un any enrere a dos anys endavant.</summary>
+        void RefreshGoogle(int gen)
+        {
+            Source g = store.Sources[0];
+            if (store.Google.NeedsReconnect) { g.Error = G.Reconnect; pending--; return; }
+            DateTime a, b; GoogleCal.Window(DateTime.Today, out a, out b);
+            store.GCal.Fresh.Clear(); // el que s'havia baixat fora de l'interval es tornarà a demanar si es mira
+            Ask(a, b, delegate(string err)
+            {
+                if (gen != generation) return;
+                g.Error = err;
+                Done();
+            });
+        }
+
+        /// <summary>El calendari mostra un tros que no s'ha baixat en aquesta sessió: el demana.</summary>
+        void Extend(DateTime from, DateTime to)
+        {
+            if (!store.Google.Connected || store.Google.NeedsReconnect) return;
+            if (DateTime.Now - extendFailed < TimeSpan.FromMinutes(2) && DateTime.Now >= extendFailed) return; // sense connexió: no insisteix
+            // Mesos sencers, amb un de marge
+            DateTime a = Calendar.ToUtc(new DateTime(from.Year, from.Month, 1).AddMonths(-1), null), b = Calendar.ToUtc(new DateTime(to.Year, to.Month, 1).AddMonths(2), null);
+            var known = new List<KeyValuePair<DateTime, DateTime>>(store.GCal.Fresh);
+            foreach (KeyValuePair<DateTime, DateTime> r in asking) Ranges.Add(known, r.Key, r.Value);
+            foreach (KeyValuePair<DateTime, DateTime> gap in Ranges.Missing(known, a, b))
+            {
+                extending++; fly.Busy = true;
+                Ask(gap.Key, gap.Value, delegate(string err)
+                {
+                    extending--;
+                    if (err != null) { extendFailed = DateTime.Now; store.Sources[0].Error = err; }
+                    fly.Busy = pending > 0 || extending > 0;
+                    fly.Reload();
+                });
+            }
+        }
+
+        /// <summary>Baixa [a, b) en un fil secundari i, en tornar, ho posa al calendari. <paramref name="done"/> rep l'error o null.</summary>
+        void Ask(DateTime a, DateTime b, Action<string> done)
+        {
+            var range = new KeyValuePair<DateTime, DateTime>(a, b);
+            asking.Add(range);
+            int epoch = store.GoogleEpoch;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                List<Dictionary<string, object>> items = null; string account = null, err = null;
+                try { items = GoogleCal.Download(GoogleHttp.Send, store.Google, a, b, out account); }
+                catch (GoogleAuthException) { err = G.Reconnect; }
+                catch (System.IO.IOException ex) { err = ex.Message; }
+                catch (Exception) { err = "No s'ha pogut llegir"; }
+                Post(delegate
+                {
+                    asking.Remove(range);
+                    if (epoch != store.GoogleEpoch) { done(null); return; } // s'ha connectat o desconnectat mentrestant
+                    if (items != null) { store.MergeGoogle(a, b, items, account); store.LastOk = DateTime.Now; }
+                    done(err);
+                    if (settings != null) settings.GoogleUpdated();
+                });
+            });
+        }
+
+        void GoogleChanged()
+        {
+            asking.Clear(); extendFailed = DateTime.MinValue;
+            fly.Reload(); Refresh();
         }
 
         void OpenSettings()
@@ -166,6 +246,7 @@ namespace CalendariBarra
             fly.Dismiss();
             settings = new Settings(store, key.Ok ? "Drecera per obrir el calendari: Ctrl + Alt + C" : "La drecera Ctrl + Alt + C ja la fa servir un altre programa.", clock.Enabled && clock.Found == 1 ? " (posició aproximada)" : "", appIcon);
             settings.Saved += delegate { clock.Enabled = OnClock; clock.Rescan(); fly.Reload(); Refresh(); };
+            settings.GoogleChanged += delegate { GoogleChanged(); };
             settings.FormClosed += delegate { settings = null; if (store.Configured) Show(); };
             settings.Show(); settings.Activate();
         }

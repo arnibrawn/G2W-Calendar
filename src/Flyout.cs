@@ -14,6 +14,8 @@ namespace CalendariBarra
 
         readonly Store store;
         public event EventHandler SettingsWanted, RefreshWanted;
+        /// <summary>Quins dies es mostren (hora local): si Google no els té baixats, es demanen.</summary>
+        public event Action<DateTime, DateTime> RangeShown;
         public DateTime HiddenAt = DateTime.MinValue;
         public bool Busy;
 
@@ -109,6 +111,7 @@ namespace CalendariBarra
             next.RemoveAll(delegate(Occ o) { return o.Start.Date <= sel || !seen.Add(o.Source + "|" + o.Title); });
             if (next.Count > 6) next.RemoveRange(6, next.Count - 6);
             Invalidate();
+            if (RangeShown != null) RangeShown(a, b > sel.AddDays(61) ? b : sel.AddDays(61));
         }
 
         void Pick(DateTime d) { sel = d.Date; month = First(d); scroll = 0; Reload(); }
@@ -241,7 +244,7 @@ namespace CalendariBarra
             if (!store.Configured)
             {
                 Str(g, "Encara no hi ha cap calendari", fBold, th.Text, new Rectangle(pad, y, w, S(24)), Mid); y += S(28);
-                Str(g, "Enganxa-hi l'enllaç del teu Google Calendar i el del Moodle.", fText, th.Soft, new Rectangle(pad, y, w, S(44)), TextFormatFlags.WordBreak); y += S(54);
+                Str(g, "Connecta el teu Google Calendar o enganxa-hi els enllaços dels calendaris.", fText, th.Soft, new Rectangle(pad, y, w, S(44)), TextFormatFlags.WordBreak); y += S(54);
                 var b = new Rectangle(pad, y, S(168), S(34));
                 Fill(g, hover == "setup" ? Theme.Mix(th.Accent, th.Back, .12) : th.Accent, b, S(8));
                 Str(g, "Afegir calendaris", fBold, th.OnAccent, b, Center);
@@ -279,13 +282,15 @@ namespace CalendariBarra
             bool err = !Busy && HasError();
             var sr = new Rectangle(Width / 2, fy, Width / 2 - pad, S(48));
             Str(g, state, fSmall, err ? th.Due : hover == "state" ? th.Text : th.Soft, sr, Mid | TextFormatFlags.Right | TextFormatFlags.EndEllipsis);
-            Put(sr, "state", delegate { Raise(RefreshWanted); });
+            Put(sr, "state", delegate { Raise(store.Google.Connected && store.Google.NeedsReconnect ? SettingsWanted : RefreshWanted); });
         }
 
-        bool HasError() { foreach (Source s in store.Sources) if (s.Url != "" && s.Error != null) return true; return false; }
+        bool HasError() { foreach (Source s in store.Sources) if (store.Active(s) && s.Error != null) return true; return false; }
         string State()
         {
-            foreach (Source s in store.Sources) if (s.Url != "" && s.Error != null) return (s.Key == "google" ? "Google: " : s.Key == "moodle" ? "Moodle: " : "") + s.Error;
+            // Sense permís no és el mateix que sense internet: es diu tal qual i en clicar-hi s'obre la configuració
+            if (store.Google.Connected && store.Google.NeedsReconnect) return G.Reconnect;
+            foreach (Source s in store.Sources) if (store.Active(s) && s.Error != null) return (s.Key == "google" ? "Google: " : s.Key == "moodle" ? "Moodle: " : "") + s.Error;
             if (store.LastOk == DateTime.MinValue) return "";
             return (store.LastOk.Date == DateTime.Today ? "Actualitzat a les " : "Actualitzat el " + store.LastOk.Day + "/" + store.LastOk.Month + " a les ") + Cat.Time(store.LastOk);
         }
@@ -313,7 +318,7 @@ namespace CalendariBarra
             Rectangle hr = Rectangle.Intersect(r, clip);
             if (hr.Height > 0) Put(hr, id, delegate
             {
-                Win.Open(string.IsNullOrEmpty(o.Link) ? "https://calendar.google.com/calendar/r/day/" + d.Year + "/" + d.Month + "/" + d.Day + gu : o.Link);
+                Win.Open(string.IsNullOrEmpty(o.Link) ? "https://calendar.google.com/calendar/r/day/" + d.Year + "/" + d.Month + "/" + d.Day + gu : store.LinkFor(o));
                 Dismiss();
             });
             return y + h + S(2);

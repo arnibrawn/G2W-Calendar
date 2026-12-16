@@ -1,9 +1,8 @@
-// Configuració, descàrrega i còpia local. Els enllaços i la còpia es guarden xifrats amb el teu usuari de Windows.
+// Configuració, descàrrega i còpia local. Els enllaços, el permís de Google i les còpies es guarden xifrats amb el teu usuari de Windows.
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
-using System.Security.Cryptography;
 using System.Text;
 
 namespace CalendariBarra
@@ -13,18 +12,30 @@ namespace CalendariBarra
         public string Key, Url = "", Error;
         public Calendar Cal;
         public bool IsMoodle { get { return Key == "moodle"; } }
+        public bool IsGoogle { get { return Key == "google"; } }
     }
 
     public class Store
     {
         public static string Folder = Install.DataFolder(Install.Local, Install.Test);
-        static readonly byte[] Salt = Encoding.UTF8.GetBytes("CalendariBarra/1");
 
         public readonly List<Source> Sources = new List<Source> {
             new Source { Key = "google" }, new Source { Key = "moodle" }, new Source { Key = "extra" } };
         public DateTime LastOk = DateTime.MinValue;
 
-        public bool Configured { get { foreach (Source s in Sources) if (s.Url != "") return true; return false; } }
+        /// <summary>La connexió amb Google. Si hi és, substitueix l'enllaç iCal de Google (que es conserva).</summary>
+        public readonly GoogleAccount Google = new GoogleAccount(Folder);
+        public readonly GoogleCal GCal = new GoogleCal();
+        /// <summary>Canvia cada cop que es connecta o desconnecta: les respostes d'abans es descarten.</summary>
+        public int GoogleEpoch;
+
+        public bool Configured { get { if (Google.Connected) return true; foreach (Source s in Sources) if (s.Url != "") return true; return false; } }
+
+        /// <summary>La font es fa servir: té enllaç, o és Google i està connectat.</summary>
+        public bool Active(Source s) { return s.Url != "" || (s.IsGoogle && Google.Connected); }
+
+        /// <summary>Cal baixar-la per iCal: el de Google no, si està connectat per l'API.</summary>
+        public bool UsesIcal(Source s) { return s.Url != "" && !(s.IsGoogle && Google.Connected); }
 
         public void Load()
         {
@@ -42,13 +53,48 @@ namespace CalendariBarra
                 }
                 catch (FormatException) { }
             }
+            Google.Load();
+            if (Google.Connected)
+            {
+                GCal.Load(Read(GoogleCal.CacheFile));
+                string f = Path.Combine(Folder, GoogleCal.CacheFile);
+                if (File.Exists(f) && File.GetLastWriteTime(f) > LastOk) LastOk = File.GetLastWriteTime(f);
+            }
+        }
+
+        /// <summary>Hi posa el que ha baixat de Google i ho desa a la còpia local.</summary>
+        public void MergeGoogle(DateTime a, DateTime b, List<Dictionary<string, object>> items, string account)
+        {
+            GCal.Merge(a, b, items);
+            if (!string.IsNullOrEmpty(account)) { GCal.Account = account; Google.SetAccount(account); }
+            try { Write(GoogleCal.CacheFile, GCal.Save()); } catch (Exception) { } // sense còpia, però es veu igual
+        }
+
+        /// <summary>Després de connectar: comença de zero, per no barrejar comptes.</summary>
+        public void GoogleConnected(TokenSet t)
+        {
+            Google.Accept(t);
+            GoogleEpoch++;
+            GCal.Clear(); Delete(GoogleCal.CacheFile);
+            Sources[0].Error = null;
+        }
+
+        /// <summary>Esborra el permís i la còpia local. Retorna el refresh token per si s'ha de revocar.</summary>
+        public string DisconnectGoogle()
+        {
+            string token = Google.Forget();
+            GoogleEpoch++;
+            GCal.Clear(); Delete(GoogleCal.CacheFile);
+            Sources[0].Error = null;
+            return token;
         }
 
         public void SetUrl(Source s, string url)
         {
             url = Normalize(url);
             if (url == s.Url) return;
-            s.Url = url; s.Cal = null; s.Error = null;
+            s.Url = url; s.Cal = null;
+            if (!(s.IsGoogle && Google.Connected)) s.Error = null;
             Delete(s.Key + ".cau");
             if (url == "") Delete(s.Key + ".url"); else Write(s.Key + ".url", url);
         }
@@ -82,7 +128,7 @@ namespace CalendariBarra
             catch (WebException ex)
             {
                 var h = ex.Response as HttpWebResponse;
-                if (h == null) throw new IOException("No hi ha connexió");
+                if (h == null) throw new IOException(G.Offline);
                 int code = (int)h.StatusCode; h.Close();
                 throw new IOException(code == 404 || code == 403 || code == 401 ? "L'enllaç ja no és vàlid" : "El servidor ha respost amb un error (" + code + ")");
             }
@@ -111,8 +157,11 @@ namespace CalendariBarra
             for (int i = 0; i < Sources.Count; i++)
             {
                 Source s = Sources[i];
-                if (s.Cal == null) continue;
-                foreach (Occ o in s.Cal.Between(from, s.IsMoodle ? to.AddDays(1) : to))
+                List<Occ> got;
+                if (s.IsGoogle && Google.Connected) got = GCal.Between(from, to); // en lloc de l'iCal: res duplicat
+                else if (s.Cal != null) got = s.Cal.Between(from, s.IsMoodle ? to.AddDays(1) : to);
+                else continue;
+                foreach (Occ o in got)
                 {
                     o.Source = i;
                     if (s.IsMoodle) Moodle(o, s);
@@ -148,29 +197,45 @@ namespace CalendariBarra
         /// <summary>El calendari principal de Google es diu com el correu: serveix per obrir el compte correcte.</summary>
         public string GoogleUser()
         {
-            Calendar c = Sources[0].Cal;
-            return c != null && c.Name.IndexOf('@') > 0 && !c.Name.EndsWith("calendar.google.com") ? "?authuser=" + Uri.EscapeDataString(c.Name.Trim()) : "";
+            string name = Google.Connected ? Google.Account : Sources[0].Cal != null ? Sources[0].Cal.Name : null;
+            return name != null && name.IndexOf('@') > 0 && !name.EndsWith("calendar.google.com") ? "?authuser=" + Uri.EscapeDataString(name.Trim()) : "";
         }
 
-        static string Read(string name)
+        /// <summary>L'enllaç que s'obre en clicar un esdeveniment. Els de Google porten el compte connectat; els altres, tal qual.</summary>
+        public string LinkFor(Occ o) { return LinkFor(o, Google.Connected, Google.Account); }
+
+        public static string LinkFor(Occ o, bool googleConnected, string account)
         {
-            try
-            {
-                string f = Path.Combine(Folder, name);
-                return File.Exists(f) ? Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(f), Salt, DataProtectionScope.CurrentUser)) : null;
-            }
-            catch (Exception) { return null; }
+            // Només els de l'API de Google (font 0 i amb id); el Moodle i el tercer calendari no
+            if (o.Source == 0 && o.Id != null && googleConnected) return WithAuthUser(o.Link, account);
+            return o.Link;
         }
 
-        static void Write(string name, string text)
+        /// <summary>
+        /// Afegeix authuser=compte a un enllaç de Google perquè s'obri amb el compte correcte.
+        /// Conserva els paràmetres i el fragment que ja tingui; si ja porta authuser o no se sap el compte, no el toca.
+        /// </summary>
+        public static string WithAuthUser(string link, string account)
         {
-            Directory.CreateDirectory(Folder);
-            string f = Path.Combine(Folder, name), tmp = f + ".tmp";
-            File.WriteAllBytes(tmp, ProtectedData.Protect(Encoding.UTF8.GetBytes(text), Salt, DataProtectionScope.CurrentUser));
-            if (File.Exists(f)) File.Delete(f);
-            File.Move(tmp, f);
+            if (string.IsNullOrEmpty(link) || string.IsNullOrEmpty(account)) return link;
+            account = account.Trim();
+            if (account.IndexOf('@') <= 0 || account.EndsWith("calendar.google.com", StringComparison.OrdinalIgnoreCase)) return link;
+            Uri u;
+            if (!Uri.TryCreate(link, UriKind.Absolute, out u) || u.Scheme != Uri.UriSchemeHttps) return link;
+            string host = u.Host.ToLowerInvariant();
+            if (host != "google.com" && !host.EndsWith(".google.com", StringComparison.Ordinal)) return link;
+            int hash = link.IndexOf('#');
+            string main = hash < 0 ? link : link.Substring(0, hash), frag = hash < 0 ? "" : link.Substring(hash);
+            int q = main.IndexOf('?');
+            if (q >= 0)
+                foreach (string p in main.Substring(q + 1).Split('&'))
+                    if (p.Equals("authuser", StringComparison.OrdinalIgnoreCase) || p.StartsWith("authuser=", StringComparison.OrdinalIgnoreCase)) return link;
+            string sep = q < 0 ? "?" : main.EndsWith("?") || main.EndsWith("&") ? "" : "&";
+            return main + sep + "authuser=" + Uri.EscapeDataString(account) + frag;
         }
 
-        static void Delete(string name) { string f = Path.Combine(Folder, name); if (File.Exists(f)) File.Delete(f); }
+        static string Read(string name) { return Vault.Read(Folder, name); }
+        static void Write(string name, string text) { Vault.Write(Folder, name, text); }
+        static void Delete(string name) { Vault.Delete(Folder, name); }
     }
 }
