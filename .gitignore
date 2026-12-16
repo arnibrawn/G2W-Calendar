@@ -5,3 +5,12 @@ proves.exe
 .vs/
 bin/
 obj/
+
+# Dades sensibles
+client_secret*.json
+credentials*.json
+token*.json
+*.ics
+*.url
+*.cau
+.env
