@@ -1,6 +1,7 @@
-// Finestra de configuració: enganxar enllaços i triar si s'obre amb Windows.
+// Finestra de configuració: connectar Google, enganxar enllaços i triar si s'obre amb Windows.
 using System;
 using System.Drawing;
+using System.IO;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -10,8 +11,10 @@ namespace CalendariBarra
     {
         readonly Store store; readonly Theme th; readonly float k;
         readonly TextBox[] box = new TextBox[3]; readonly Label[] msg = new Label[3];
-        readonly CheckBox auto, show, clock; readonly Button save;
-        public event EventHandler Saved;
+        readonly CheckBox auto, show, clock; readonly Button save, gConnect, gDisconnect;
+        readonly Label gState, icalHelp;
+        GoogleLogin login; string gMsg; bool gMsgBad;
+        public event EventHandler Saved, GoogleChanged;
         int S(float v) { return (int)Math.Round(v * k); }
 
         public Settings(Store s, string hotkey, string clockState, Icon icon)
@@ -27,10 +30,22 @@ namespace CalendariBarra
                 "L'enllaç d'exportació del Moodle, el mateix que vas afegir a Google.",
                 "Qualsevol altre enllaç .ics, per exemple un calendari de festius." };
             int y = S(18);
+            // Connexió amb Google
+            Lab("Compte de Google", y, S(22), th.Text, true);
+            Lab("Llegeix el calendari principal directament de Google. Només demana permís per als esdeveniments dels calendaris que són teus.", y + S(22), S(38), th.Soft, false);
+            gState = Lab("", y + S(64), S(38), th.Soft, false);
+            y += S(108);
+            gConnect = new Button { Text = "Connectar amb Google", Width = S(200), Height = S(34), Left = S(20), Top = y, FlatStyle = FlatStyle.Flat, BackColor = th.Accent, ForeColor = th.OnAccent };
+            gConnect.FlatAppearance.BorderSize = 0; gConnect.Click += Connect; Controls.Add(gConnect);
+            gDisconnect = new Button { Text = "Desconnectar", Width = S(150), Height = S(34), Left = S(230), Top = y, FlatStyle = FlatStyle.Flat, BackColor = Theme.Mix(th.Text, th.Back, .9), ForeColor = th.Text };
+            gDisconnect.FlatAppearance.BorderSize = 0; gDisconnect.Click += Disconnect; Controls.Add(gDisconnect);
+            y += S(50);
+            t[0] = "Google Calendar (enllaç iCal)";
             for (int i = 0; i < 3; i++)
             {
                 Lab(t[i], y, S(22), th.Text, true);
                 Label help = Lab(h[i], y + S(22), S(i == 0 ? 38 : 20), th.Soft, false);
+                if (i == 0) icalHelp = help;
                 y += S(22) + help.Height + S(4);
                 box[i] = new TextBox { Left = S(20), Top = y, Width = S(520), Text = s.Sources[i].Url, BorderStyle = BorderStyle.FixedSingle, BackColor = Theme.Mix(th.Text, th.Back, .93), ForeColor = th.Text, UseSystemPasswordChar = true };
                 Controls.Add(box[i]);
@@ -48,6 +63,102 @@ namespace CalendariBarra
             save = new Button { Text = "Comprovar i desar", Width = S(170), Height = S(36), Left = S(370), Top = y + S(108), FlatStyle = FlatStyle.Flat, BackColor = th.Accent, ForeColor = th.OnAccent };
             save.FlatAppearance.BorderSize = 0; save.Click += Save; Controls.Add(save); AcceptButton = save;
             ClientSize = new Size(S(560), save.Bottom + S(20));
+            ShowGoogle();
+            FormClosed += delegate { if (login != null) login.Cancel(); };
+        }
+
+        // ---- Google ----
+
+        /// <summary>L'App avisa quan arriba el nom del compte o canvia l'estat.</summary>
+        public void GoogleUpdated() { ShowGoogle(); }
+
+        void ShowGoogle()
+        {
+            GoogleAccount g = store.Google;
+            string text; bool bad = false;
+            if (login != null) text = "S'ha obert el navegador. Tria el compte i accepta el permís per continuar.";
+            else if (!g.Connected) text = "No connectat.";
+            else if (g.NeedsReconnect) { text = G.Reconnect + "."; bad = true; }
+            else text = "Connectat" + (string.IsNullOrEmpty(g.Account) ? "." : " com a " + g.Account + ".");
+            if (gMsg != null) { text += " " + gMsg; bad |= gMsgBad; }
+            gState.Text = text; gState.ForeColor = bad ? th.Due : th.Soft;
+            gConnect.Text = login != null ? "Cancel·lar" : g.Connected ? "Tornar a connectar" : "Connectar amb Google";
+            gConnect.Visible = login != null || !g.Connected || g.NeedsReconnect;
+            gDisconnect.Visible = login == null && g.Connected;
+            gDisconnect.Left = gConnect.Visible ? S(230) : S(20);
+            icalHelp.Text = g.Connected
+                ? "Mentre Google estigui connectat, aquest enllaç no es fa servir. Es conserva per si el desconnectes."
+                : "A Google Calendar: Configuració → el teu calendari → Integra el calendari → Adreça secreta en format iCal.";
+        }
+
+        void Note(string msg, bool bad) { gMsg = msg; gMsgBad = bad; ShowGoogle(); }
+
+        void Connect(object sender, EventArgs e)
+        {
+            if (login != null) { login.Cancel(); return; }
+            gMsg = null;
+            if (store.Google.Client == null && !PickClient()) return;
+            var l = new GoogleLogin(store.Google.Client, GoogleHttp.Send);
+            l.Finished += delegate(GoogleLogin x) { try { BeginInvoke((Action)delegate { LoggedIn(x); }); } catch (InvalidOperationException) { } };
+            login = l;
+            try { l.Start(Win.Open); }
+            catch (Exception) { login = null; Note("No s'ha pogut obrir la connexió en aquest ordinador.", true); return; }
+            ShowGoogle();
+        }
+
+        /// <summary>El primer cop: el fitxer JSON del client de Google Cloud. Només es llegeix; se'n desa l'id i el secret, xifrats.</summary>
+        bool PickClient()
+        {
+            using (var d = new OpenFileDialog { Title = "Tria el fitxer JSON del client OAuth (Aplicació d'escriptori)", Filter = "Fitxer JSON (*.json)|*.json", CheckFileExists = true, Multiselect = false, RestoreDirectory = true })
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return false;
+                try
+                {
+                    var f = new FileInfo(d.FileName);
+                    if (f.Length > 64 * 1024) throw new FormatException("El fitxer és massa gran per ser el JSON d'un client.");
+                    string text;
+                    using (var r = new StreamReader(new FileStream(d.FileName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))) text = r.ReadToEnd();
+                    store.Google.SaveClient(GoogleClient.Parse(text));
+                    return true;
+                }
+                catch (FormatException ex) { Note(ex.Message, true); }
+                catch (Exception) { Note("No s'ha pogut llegir el fitxer.", true); }
+                return false;
+            }
+        }
+
+        void LoggedIn(GoogleLogin l)
+        {
+            if (l != login) return;
+            login = null;
+            if (l.BadClient) store.Google.ForgetClient(); // el proper cop es tornarà a demanar el fitxer
+            if (l.Result == null) { Note(l.Error, true); return; }
+            try { store.GoogleConnected(l.Result); }
+            catch (Exception) { Note("No s'ha pogut desar el permís.", true); return; }
+            Note(null, false);
+            if (GoogleChanged != null) GoogleChanged(this, EventArgs.Empty);
+        }
+
+        void Disconnect(object sender, EventArgs e)
+        {
+            string q = "Vols desconnectar el compte de Google? S'esborraran el permís i la còpia local del calendari.";
+            q += Install.Test
+                ? "\n\nAixò és una versió de prova: el permís no es retira a Google, perquè també el fa servir la versió instal·lada."
+                : "\n\nTambé es retirarà el permís a Google.";
+            if (MessageBox.Show(this, q, "Desconnectar Google", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            string token;
+            try { token = store.DisconnectGoogle(); }
+            catch (Exception) { Note("No s'ha pogut esborrar el permís desat.", true); return; }
+            Note(null, false);
+            if (GoogleChanged != null) GoogleChanged(this, EventArgs.Empty);
+            if (Install.Test || token == null) return;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                bool ok = GoogleAccount.Revoke(GoogleHttp.Send, token);
+                if (ok) return;
+                try { BeginInvoke((Action)delegate { Note("No s'ha pogut retirar el permís a Google: fes-ho a myaccount.google.com/connections.", true); }); }
+                catch (InvalidOperationException) { }
+            });
         }
 
         protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Win.Attr(Handle, 20, th.Dark ? 1 : 0); }
@@ -101,7 +212,7 @@ namespace CalendariBarra
             }
             catch (Exception ex) { ok = false; MessageBox.Show(this, "No s'ha pogut desar: " + ex.Message, Text); }
             if (Saved != null) Saved(this, EventArgs.Empty);
-            if (ok) Close();
+            if (ok && login == null) Close(); // si s'està connectant Google, la finestra es queda oberta
         }
     }
 }
