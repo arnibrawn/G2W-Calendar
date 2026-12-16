@@ -1,0 +1,255 @@
+// Finestra per crear un esdeveniment al calendari principal de Google.
+// No es tanca en clicar a fora; Enter desa i Esc tanca (si hi ha canvis, ho pregunta). Desar no bloqueja la finestra.
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace CalendariBarra
+{
+    public class NewEventForm : Form
+    {
+        const int W = 460, Pad = 20, LabelW = 64, RowH = 34, Gap = 12, FootH = 68;
+        readonly Store store; readonly Theme th; readonly float k; readonly Rectangle work;
+        readonly Action<Action> post;
+        readonly Field title, place;
+        internal readonly DateBox StartDay, EndDay;
+        internal readonly TimeBox StartTime, EndTime;
+        internal readonly CheckBox AllDay;
+        internal readonly Button SaveButton, CancelBtn;
+        readonly Label msg;
+        readonly Draft first, state;
+        readonly EventCreator creator = new EventCreator();
+        readonly List<IDisposable> fonts = new List<IDisposable>();
+        bool saving, done;
+
+        /// <summary>Google l'ha creat: l'esdeveniment i el GoogleEpoch de quan es va desar.</summary>
+        public event Action<Dictionary<string, object>, int> EventCreated;
+        /// <summary>Ja existia, creat per un intent anterior amb les dades d'abans.</summary>
+        public event Action<Dictionary<string, object>, int> EventFound;
+        public event EventHandler ReconnectWanted;
+
+        int S(float v) { return (int)Math.Round(v * k); }
+        internal Field TitleField { get { return title; } }
+        internal Field PlaceField { get { return place; } }
+
+        public NewEventForm(Store s, DateTime day, Icon icon, Action<Action> post)
+            : this(s, day, DateTime.Now, icon, post, Win.Scale(Cursor.Position), Screen.FromPoint(Cursor.Position).WorkingArea) { }
+
+        /// <summary>Amb l'hora, l'escala i l'àrea útil de la pantalla (les proves en passen d'inventades).</summary>
+        internal NewEventForm(Store s, DateTime day, DateTime now, Icon icon, Action<Action> post, float scale, Rectangle workArea)
+        {
+            store = s; th = Theme.Current(); k = scale; work = workArea; this.post = post;
+            Text = "Nou esdeveniment"; Icon = icon; AutoScaleMode = AutoScaleMode.None;
+            FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; StartPosition = FormStartPosition.Manual; ShowInTaskbar = true;
+            BackColor = th.Back; ForeColor = th.Text;
+            Font text = F("Segoe UI", 14), label = F("Segoe UI Semibold", 14), small = F("Segoe UI", 12.5f);
+            Font = text;
+
+            first = Draft.For(day, now); state = first.Copy();
+            int x = S(Pad + LabelW + 8), fw = S(W - Pad) - x, dw = S(196), tx = x + dw + S(10), tw = S(W - Pad) - tx;
+            int y = S(20), tab = 0;
+
+            Lab("Títol", y, label);
+            title = new Field(th, k, text, false, "Títol") { Left = x, Top = y, Width = fw, Height = S(RowH), TabIndex = tab++ };
+            title.Box.HandleCreated += delegate { Win.Cue(title.Box.Handle, "Afegeix un títol"); };
+            title.Box.MaxLength = 1024;
+            Controls.Add(title);
+            y += S(RowH + Gap);
+
+            AllDay = new CheckBox { Text = "Tot el dia", Left = x, Top = y, Width = fw, Height = S(26), ForeColor = th.Text, TabIndex = tab++, Checked = state.AllDay };
+            AllDay.CheckedChanged += delegate { state.AllDay = AllDay.Checked; ShowTimes(); Check(); };
+            Controls.Add(AllDay);
+            y += S(26 + Gap);
+
+            Lab("Inici", y, label);
+            StartDay = new DateBox(th, k, text, "Dia d'inici", state.StartDay) { Left = x, Top = y, Width = dw, Height = S(RowH), TabIndex = tab++ };
+            StartTime = new TimeBox(th, k, text, "Hora d'inici", state.StartTime) { Left = tx, Top = y, Width = tw, Height = S(RowH), TabIndex = tab++ };
+            Controls.Add(StartDay); Controls.Add(StartTime);
+            y += S(RowH + Gap);
+
+            Lab("Final", y, label);
+            EndDay = new DateBox(th, k, text, "Dia final (inclòs)", state.EndDay) { Left = x, Top = y, Width = dw, Height = S(RowH), TabIndex = tab++ };
+            EndTime = new TimeBox(th, k, text, "Hora final", state.EndTime) { Left = tx, Top = y, Width = tw, Height = S(RowH), TabIndex = tab++ };
+            Controls.Add(EndDay); Controls.Add(EndTime);
+            y += S(RowH + Gap);
+
+            Lab("Lloc", y, label);
+            place = new Field(th, k, text, false, "Lloc") { Left = x, Top = y, Width = fw, Height = S(RowH), TabIndex = tab++ };
+            place.Box.HandleCreated += delegate { Win.Cue(place.Box.Handle, "Afegeix un lloc"); };
+            place.Box.MaxLength = 1024;
+            Controls.Add(place);
+            y += S(RowH + 8);
+
+            msg = new Label { Left = S(Pad), Top = y, Width = S(W - 2 * Pad), Height = S(40), Font = small, ForeColor = th.Soft, UseMnemonic = false, AutoSize = false };
+            Controls.Add(msg);
+            y += S(40 + 6);
+
+            Controls.Add(new Panel { Left = 0, Top = y, Width = S(W), Height = 1, BackColor = th.Line });
+            SaveButton = Btn("Desar", true, S(W - Pad - 120), y + S(16)); SaveButton.TabIndex = tab + 1;
+            CancelBtn = Btn("Cancel·lar", false, SaveButton.Left - S(10 + 120), y + S(16)); CancelBtn.TabIndex = tab;
+            SaveButton.Click += delegate { Save(); };
+            CancelBtn.Click += delegate { Close(); };
+            AcceptButton = SaveButton; CancelButton = CancelBtn;
+            ClientSize = new Size(S(W), y + S(FootH));
+
+            StartDay.ValueChanged += delegate { StartMoved(); };
+            StartTime.ValueChanged += delegate { StartMoved(); };
+            EndDay.ValueChanged += delegate { state.EndDay = EndDay.Value; Check(); };
+            EndTime.ValueChanged += delegate { state.EndTime = EndTime.Value; Check(); };
+            ShowTimes();
+            Place();
+        }
+
+        Font F(string name, float px) { var f = new Font(name, px * k, FontStyle.Regular, GraphicsUnit.Pixel); fonts.Add(f); return f; }
+
+        void Lab(string s, int y, Font f)
+        {
+            Controls.Add(new Label { Text = s, Left = S(Pad), Top = y, Width = S(LabelW), Height = S(RowH), Font = f, ForeColor = th.Text, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false, AutoSize = false });
+        }
+
+        Button Btn(string s, bool main, int x, int y)
+        {
+            var b = new Button { Text = s, Left = x, Top = y, Width = S(120), Height = S(36), FlatStyle = FlatStyle.Flat, UseMnemonic = false,
+                BackColor = main ? th.Accent : Theme.Mix(th.Text, th.Back, .9), ForeColor = main ? th.OnAccent : th.Text };
+            b.FlatAppearance.BorderSize = 0;
+            // Els botons plans no marquen el focus: amb el teclat s'hi posa una vora
+            b.GotFocus += delegate { b.FlatAppearance.BorderColor = th.Text; b.FlatAppearance.BorderSize = Math.Max(2, S(2)); };
+            b.LostFocus += delegate { b.FlatAppearance.BorderSize = 0; };
+            Controls.Add(b);
+            return b;
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            Win.Attr(Handle, 20, th.Dark ? 1 : 0);
+            Place(); // ara ja se sap la mida de la vora i de la barra de títol
+        }
+
+        /// <summary>Al mig de l'àrea útil de la pantalla, i mai fora.</summary>
+        void Place()
+        {
+            Location = new Point(work.Left + Math.Max(0, (work.Width - Width) / 2), work.Top + Math.Max(0, (work.Height - Height) / 2));
+        }
+
+        protected override void OnShown(EventArgs e) { base.OnShown(e); title.Box.Focus(); }
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            if (disposing) foreach (IDisposable f in fonts) f.Dispose();
+        }
+
+        void ShowTimes()
+        {
+            StartTime.Visible = EndTime.Visible = !state.AllDay;
+            EndDay.Box.AccessibleName = state.AllDay ? "Últim dia (inclòs)" : "Dia final";
+        }
+
+        /// <summary>Ha canviat l'inici: el final es mou i manté la durada.</summary>
+        void StartMoved()
+        {
+            state.MoveStart(StartDay.Value, StartTime.Value);
+            EndDay.Set(state.EndDay, false); EndTime.Set(state.EndTime, false);
+            Check();
+        }
+
+        /// <summary>Diu de seguida si el final és abans de l'inici.</summary>
+        void Check()
+        {
+            if (saving) return;
+            string p = state.Problem(TimeZoneInfo.Local);
+            Say(p ?? "", p != null);
+        }
+
+        void Say(string s, bool bad) { msg.Text = s; msg.ForeColor = bad ? th.Due : th.Soft; }
+
+        /// <summary>Llegeix les dates i hores escrites. Si alguna no s'entén, hi posa el focus.</summary>
+        bool CommitAll()
+        {
+            Field[] all = state.AllDay ? new Field[] { StartDay, EndDay } : new Field[] { StartDay, StartTime, EndDay, EndTime };
+            foreach (Field f in all) if (!f.Commit()) { Say(f is DateBox ? "Aquesta data no s'entén. Escriu-la com 16/12/2026." : "Aquesta hora no s'entén. Escriu-la com 9:30.", true); f.Box.Focus(); f.Box.SelectAll(); return false; }
+            return true;
+        }
+
+        internal Draft Current()
+        {
+            Draft d = state.Copy();
+            d.Title = title.Box.Text; d.Location = place.Box.Text;
+            return d;
+        }
+
+        /// <summary>Hi ha alguna cosa diferent de com s'ha obert (també un text a mig escriure).</summary>
+        bool Dirty()
+        {
+            bool typed = StartDay.Box.Text != DateBox.Format(StartDay.Value) || EndDay.Box.Text != DateBox.Format(EndDay.Value)
+                || StartTime.Box.Text != TimeBox.Format(StartTime.Value) || EndTime.Box.Text != TimeBox.Format(EndTime.Value);
+            return typed || !Current().SameAs(first);
+        }
+
+        protected override bool ProcessDialogKey(Keys key)
+        {
+            // Enter desa des de qualsevol camp (si el focus és en un botó, el botó fa la seva feina)
+            if (key == Keys.Enter && !(ActiveControl is Button)) { Save(); return true; }
+            return base.ProcessDialogKey(key);
+        }
+
+        internal void Save()
+        {
+            if (saving) return;
+            if (!CommitAll()) return;
+            TimeZoneInfo tz = TimeZoneInfo.Local;
+            Draft d = Current();
+            string p = d.Problem(tz);
+            if (p != null) { Say(p, true); return; }
+            saving = true; Busy(true);
+            Say("Desant a Google Calendar…", false);
+            int epoch = store.GoogleEpoch; GoogleAccount acc = store.Google;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                SaveResult r;
+                try { r = creator.Save(GoogleHttp.Send, acc, d, tz); }
+                catch (Exception) { r = new SaveResult { Outcome = Outcome.Failed, Message = "No s'ha pogut desar l'esdeveniment." }; }
+                post(delegate { Finish(r, epoch); });
+            });
+        }
+
+        void Busy(bool b)
+        {
+            foreach (Field f in new Field[] { title, StartDay, StartTime, EndDay, EndTime, place }) f.ReadOnly = b;
+            AllDay.Enabled = !b;
+            SaveButton.Enabled = !b; SaveButton.Text = b ? "Desant…" : "Desar";
+        }
+
+        /// <summary>Torna del fil secundari. Si la finestra ja s'ha tancat, igualment s'avisa si Google l'ha creat.</summary>
+        void Finish(SaveResult r, int epoch)
+        {
+            saving = false;
+            bool open = !IsDisposed;
+            if (r.Outcome == Outcome.Created)
+            {
+                done = true;
+                if (open) Close();
+                if (EventCreated != null) EventCreated(r.Item, epoch);
+                return;
+            }
+            if (r.Outcome == Outcome.Earlier && EventFound != null) EventFound(r.Item, epoch);
+            if (!open) return;
+            Busy(false);
+            Say(r.Message, true);
+            if (r.Outcome == Outcome.Reconnect && ReconnectWanted != null) ReconnectWanted(this, EventArgs.Empty);
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            base.OnFormClosing(e);
+            if (done || e.CloseReason != CloseReason.UserClosing) return; // si Windows s'apaga, no es pregunta
+            string q = saving
+                ? "Encara s'està desant. Si tanques la finestra, l'esdeveniment es pot crear igualment i sortirà al calendari. Vols tancar-la?"
+                : Dirty() ? "Vols descartar aquest esdeveniment? Es perdrà el que hi has escrit." : null;
+            if (q != null && MessageBox.Show(this, q, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) e.Cancel = true;
+        }
+    }
+}

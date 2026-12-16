@@ -280,6 +280,7 @@ static void Google(){
  LoopbackTests();
  SettingsFits();
  Creating();
+ FormTests();
 }
 
 // La configuracio no passa mai de l'area util: 1080p amb barra de tasques de 48 px (100%), 60 px (125%) i 72 px (150%)
@@ -512,5 +513,62 @@ static void Creating(){
  var copy=new GoogleCal(); cal.Add(Json.Obj(Echo(D("Desat","2026-12-16 10:00","2026-12-16 11:00").Body("desat",Mad)))); copy.Load(cal.Save());
  T("es desa a la copia local",copy.Events.ContainsKey("desat")&&copy.Events["desat"].Title=="Desat",true);
  T("no afegeix cancel.lats",cal.Add(Item("{\"id\":\"c\",\"status\":\"cancelled\"}"))==null&&cal.Add(null)==null,true);
+}
+
+// ---- La finestra de crear ----
+static double Lum(System.Drawing.Color c){Func<double,double> f=v=>{v/=255;return v<=0.03928?v/12.92:Math.Pow((v+0.055)/1.055,2.4);};return 0.2126*f(c.R)+0.7152*f(c.G)+0.0722*f(c.B);}
+static double Contrast(System.Drawing.Color a,System.Drawing.Color b){double x=Lum(a),y=Lum(b);return (Math.Max(x,y)+0.05)/(Math.Min(x,y)+0.05);}
+static void FormFits(string n,float k,System.Drawing.Rectangle wa){
+ using(var f=new NewEventForm(new Store(),new DateTime(2026,12,20),new DateTime(2026,12,16,10,20,0),System.Drawing.SystemIcons.Application,a=>a(),k,wa)){
+  IntPtr h=f.Handle; f.PerformLayout();
+  Console.WriteLine("   "+n+": finestra "+f.Width+"x"+f.Height+" a "+f.Left+","+f.Top);
+  T(n+" dins l'area util",wa.Contains(f.Bounds),true);
+  int right=f.Controls.Cast<System.Windows.Forms.Control>().Max(c=>c.Right),bottom=f.Controls.Cast<System.Windows.Forms.Control>().Max(c=>c.Bottom);
+  T(n+" es veu tot",right<=f.ClientSize.Width&&bottom<=f.ClientSize.Height,true);
+ }}
+static void FormTests(){
+ var wa=new System.Drawing.Rectangle(0,0,1920,1032);
+ FormFits("crear 1080p 100%",1f,wa);
+ FormFits("crear 1080p 125%",1.25f,new System.Drawing.Rectangle(0,0,1920,1020));
+ FormFits("crear 1080p 150%",1.5f,new System.Drawing.Rectangle(0,0,1920,1008));
+ FormFits("crear 1366x768 125%",1.25f,new System.Drawing.Rectangle(0,0,1366,708));
+ FormFits("crear 1280x720 150%",1.5f,new System.Drawing.Rectangle(0,0,1280,648));
+ FormFits("crear segona pantalla 150%",1.5f,new System.Drawing.Rectangle(1920,-200,1920,1008));
+ using(var f=new NewEventForm(new Store(),new DateTime(2026,12,20),new DateTime(2026,12,16,10,20,0),System.Drawing.SystemIcons.Application,a=>a(),1f,wa)){
+  IntPtr h=f.Handle;
+  T("crear: comença el dia triat a les 9",f.StartDay.Value==new DateTime(2026,12,20)&&f.StartTime.Value==new TimeSpan(9,0,0)&&f.EndDay.Value==new DateTime(2026,12,20)&&f.EndTime.Value==new TimeSpan(10,0,0),true);
+  T("crear: enter desa i esc tanca",f.AcceptButton==f.SaveButton&&f.CancelButton==f.CancelBtn,true);
+  var order=new System.Windows.Forms.Control[]{f.TitleField,f.AllDay,f.StartDay,f.StartTime,f.EndDay,f.EndTime,f.PlaceField,f.CancelBtn,f.SaveButton};
+  bool inc=true; for(int i=1;i<order.Length;i++) if(order[i].TabIndex<=order[i-1].TabIndex) inc=false;
+  T("crear: ordre del tabulador",inc&&f.TitleField.Box.TabStop&&f.StartDay.Box.TabStop&&!f.TitleField.TabStop,true);
+  f.StartTime.Box.Text="15.30"; f.StartTime.Commit();
+  T("crear: canviar l'hora d'inici mou el final",f.EndTime.Value==new TimeSpan(16,30,0)&&f.EndTime.Box.Text=="16:30",true);
+  f.StartDay.Box.Text="22/12/2026"; f.StartDay.Commit();
+  T("crear: canviar el dia d'inici mou el final",f.EndDay.Value==new DateTime(2026,12,22)&&f.Current().Start==new DateTime(2026,12,22,15,30,0)&&f.Current().End==new DateTime(2026,12,22,16,30,0),true);
+  f.EndTime.Box.Text="14:00"; f.EndTime.Commit();
+  T("crear: final abans de l'inici no es pot desar",f.Current().Problem(TimeZoneInfo.Local)!=null,true);
+  f.EndTime.Box.Text="23:59"; f.EndTime.Commit(); f.StartTime.Box.Text="23:00"; f.StartTime.Commit();
+  T("crear: durada que passa de mitjanit",f.EndDay.Value==new DateTime(2026,12,23)&&f.EndTime.Value==new TimeSpan(7,29,0),true);
+  f.AllDay.Checked=true; var d=f.Current();
+  T("crear: tot el dia",d.AllDay&&Json.Str(Json.Sub(Json.Obj(d.Body("abc",Mad)),"end"),"date")=="2026-12-24",true);
+  f.StartDay.Box.Text="dia dolent"; T("crear: data que no s'entén",!f.StartDay.Commit()&&f.StartDay.Bad,true);
+ }
+ // Escriure dates i hores amb el teclat
+ DateTime dd; TimeSpan tt; DateTime today=new DateTime(2026,12,16);
+ T("data dd/mm/aaaa",DateBox.Parse("20/12/2026",today,out dd)&&dd==new DateTime(2026,12,20),true);
+ T("data amb dia de la setmana",DateBox.Parse(DateBox.Format(new DateTime(2027,1,5)),today,out dd)&&dd==new DateTime(2027,1,5)&&DateBox.Format(new DateTime(2027,1,5))=="dt. 05/01/2027",true);
+ T("data curta",DateBox.Parse("5/1/27",today,out dd)&&dd==new DateTime(2027,1,5)&&DateBox.Parse("24-12",today,out dd)&&dd==new DateTime(2026,12,24)&&DateBox.Parse("2027-03-28",today,out dd)&&dd==new DateTime(2027,3,28),true);
+ T("data impossible",DateBox.Parse("30/02/2027",today,out dd)||DateBox.Parse("",today,out dd)||DateBox.Parse("demà",today,out dd)||DateBox.Parse("1/2/3/4",today,out dd)||DateBox.Parse("12/13/2026",today,out dd),false);
+ T("hores",TimeBox.Parse("9:30",out tt)&&tt==new TimeSpan(9,30,0)&&TimeBox.Parse("9.30",out tt)&&tt==new TimeSpan(9,30,0)&&TimeBox.Parse("9h30",out tt)&&tt==new TimeSpan(9,30,0)&&TimeBox.Parse("930",out tt)&&tt==new TimeSpan(9,30,0)&&TimeBox.Parse("17",out tt)&&tt==new TimeSpan(17,0,0)&&TimeBox.Parse("0005",out tt)&&tt==new TimeSpan(0,5,0)&&TimeBox.Parse(" 18 h ",out tt)&&tt==new TimeSpan(18,0,0),true);
+ T("hora impossible",TimeBox.Parse("24:00",out tt)||TimeBox.Parse("9:60",out tt)||TimeBox.Parse("",out tt)||TimeBox.Parse("abc",out tt)||TimeBox.Parse("9:3",out tt)||TimeBox.Parse("12345",out tt),false);
+ T("fletxes de l'hora",TimeBox.Stepped(new TimeSpan(9,7,0),1,false)==new TimeSpan(9,15,0)&&TimeBox.Stepped(new TimeSpan(9,7,0),-1,false)==new TimeSpan(9,0,0)&&TimeBox.Stepped(new TimeSpan(9,0,0),-1,false)==new TimeSpan(8,45,0)&&TimeBox.Stepped(new TimeSpan(23,45,0),1,false)==TimeSpan.Zero&&TimeBox.Stepped(new TimeSpan(9,30,0),1,true)==new TimeSpan(10,0,0),true);
+ // Llegible en tema clar i fosc (contrast WCAG de 4,5 com a minim)
+ byte[] pal={153,235,255,0,76,194,255,0,0,145,248,0,0,120,212,0,0,103,192,0,0,62,146,0,0,26,104,0};
+ foreach(bool dark in new[]{false,true}){
+  Theme th=Theme.Make(dark,false,pal); string n=dark?"fosc":"clar";
+  T("contrast "+n+": text dels camps",Contrast(th.Text,Field.Inside(th))>=4.5,true);
+  T("contrast "+n+": etiquetes i avisos",Contrast(th.Text,th.Back)>=4.5&&Contrast(th.Due,th.Back)>=4.5&&Contrast(th.Soft,th.Back)>=4.5,true);
+  T("contrast "+n+": dia i hora triats",Contrast(th.OnAccent,th.Accent)>=4.5,true);
+ }
 }
 }
