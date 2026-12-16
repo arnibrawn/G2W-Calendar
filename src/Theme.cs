@@ -113,6 +113,14 @@ namespace CalendariBarra
 
         public static void Attr(IntPtr h, int attr, int v) { try { if (IsWindows) DwmSetWindowAttribute(h, attr, ref v, 4); } catch (Exception) { } }
 
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)] static extern int SetWindowTheme(IntPtr h, string app, string idList);
+        /// <summary>Barres de desplaçament fosques en una llista (Windows 10 1809 o posterior; si no, es queden com són).</summary>
+        public static void DarkScroll(IntPtr h) { try { if (IsWindows) SetWindowTheme(h, "DarkMode_Explorer", null); } catch (Exception) { } }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, string l);
+        /// <summary>El text gris que es veu en un camp buit.</summary>
+        public static void Cue(IntPtr textBox, string text) { try { if (IsWindows) SendMessage(textBox, 0x1501, (IntPtr)1, text); } catch (Exception) { } }
+
         public static void Open(string url) { TryOpen(url); }
 
         /// <summary>Obre l'adreça al navegador. Diu si s'ha pogut.</summary>

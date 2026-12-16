@@ -279,6 +279,8 @@ static void Google(){
 
  LoopbackTests();
  SettingsFits();
+ Creating();
+ FormTests();
 }
 
 // La configuracio no passa mai de l'area util: 1080p amb barra de tasques de 48 px (100%), 60 px (125%) i 72 px (150%)
@@ -355,4 +357,320 @@ static void LoopbackTests(){
  T("inici fallit tanca el port",llenca&&fport>0&&Closed(fport),true);
  System.Threading.Thread.Sleep(300);
  T("inici fallit no avisa",!avisa,true);
-}}
+}
+// ---- Crear esdeveniments: sense connectar-se a Google, amb dades inventades ----
+static readonly TimeZoneInfo Mad=TimeZoneInfo.FindSystemTimeZoneById("Romance Standard Time");
+static GoogleAccount Acc(string tmp){var a=new GoogleAccount(tmp);a.SaveClient(GoogleClient.Parse(ClientJson("installed",FakeId,"GOCSPX-inventat_0123456789")));a.Accept(new TokenSet{Access="tok1",Refresh="1//r",ExpiresUtc=DateTime.UtcNow.AddHours(1)});return a;}
+// Un servidor fals: desa el que rep i respon el que diu la llista (o el que torni la funcio)
+class Fake{public List<string> Log=new List<string>();public List<string> Bodies=new List<string>();public Func<string,string,string,HttpReply> Do;public int Tokens;
+ public HttpReply Send(string m,string u,string f,string b){if(u==G.TokenUrl){Tokens++;return R(200,"{\"access_token\":\"tok"+(Tokens+1)+"\",\"expires_in\":3600}");}Log.Add(m+" "+(u.Contains("/events/")?"item":"insert")+" "+b);if(f!=null)Bodies.Add(f);return Do(m,u,f);}}
+// El que Google retornaria per un cos d'events.insert
+static string Echo(string body){var d=Json.Obj(body);d.Remove("reminders");d["etag"]="\"1\"";d["status"]="confirmed";d["htmlLink"]="https://www.google.com/calendar/event?eid=x";return Json.Write(d);}
+static Draft D(string title,string s,string e){var d=new Draft{Title=title};DateTime a=DateTime.Parse(s),b=DateTime.Parse(e);d.StartDay=a.Date;d.StartTime=a.TimeOfDay;d.EndDay=b.Date;d.EndTime=b.TimeOfDay;return d;}
+static void Creating(){
+ // Valors inicials
+ var d=Draft.For(new DateTime(2026,12,16),new DateTime(2026,12,16,10,20,0));
+ T("avui: seguent hora en punt",d.Start==new DateTime(2026,12,16,11,0,0)&&d.End==new DateTime(2026,12,16,12,0,0)&&!d.AllDay&&d.Title=="",true);
+ d=Draft.For(new DateTime(2026,12,16),new DateTime(2026,12,16,10,0,0));
+ T("avui a l'hora en punt: la seguent",d.Start==new DateTime(2026,12,16,11,0,0),true);
+ d=Draft.For(new DateTime(2026,12,20),new DateTime(2026,12,16,10,20,0));
+ T("un altre dia: a les 9",d.Start==new DateTime(2026,12,20,9,0,0)&&d.End==new DateTime(2026,12,20,10,0,0),true);
+ d=Draft.For(new DateTime(2026,12,16),new DateTime(2026,12,16,23,30,0));
+ T("avui a les 23:30: mitjanit, una hora",d.Start==new DateTime(2026,12,17,0,0,0)&&d.End==new DateTime(2026,12,17,1,0,0),true);
+ // Canviar l'inici mou el final i manté la durada
+ d=D("x","2026-12-16 10:00","2026-12-16 11:30"); d.MoveStart(new DateTime(2026,12,16),new TimeSpan(15,0,0));
+ T("durada en canviar l'hora",d.Start==new DateTime(2026,12,16,15,0,0)&&d.End==new DateTime(2026,12,16,16,30,0),true);
+ d.MoveStart(new DateTime(2026,12,20),d.StartTime);
+ T("durada en canviar el dia",d.Start==new DateTime(2026,12,20,15,0,0)&&d.End==new DateTime(2026,12,20,16,30,0),true);
+ d=D("x","2026-12-16 23:00","2026-12-17 01:00"); d.MoveStart(new DateTime(2026,12,16),new TimeSpan(23,30,0));
+ T("durada creuant mitjanit",d.End==new DateTime(2026,12,17,1,30,0),true);
+ d=D("x","2026-12-24 00:00","2026-12-26 00:00"); d.AllDay=true; d.MoveStart(new DateTime(2026,12,28),d.StartTime);
+ T("durada de diversos dies (tot el dia)",d.StartDay==new DateTime(2026,12,28)&&d.EndDay==new DateTime(2026,12,30),true);
+ // No es pot desar si el final és abans de l'inici
+ T("final abans de l'inici",D("x","2026-12-16 10:00","2026-12-16 09:59").Problem(Mad)!=null,true);
+ T("final igual que l'inici",D("x","2026-12-16 10:00","2026-12-16 10:00").Problem(Mad)==null,true);
+ d=D("x","2026-12-16 10:00","2026-12-15 10:00"); d.AllDay=true;
+ T("tot el dia: final abans de l'inici",d.Problem(Mad)!=null,true);
+ d=D("x","2026-12-16 10:00","2026-12-16 08:00"); d.AllDay=true;
+ T("tot el dia: un sol dia (les hores no compten)",d.Problem(Mad)==null,true);
+ // Cos d'events.insert
+ d=D("Festa","2026-12-24 00:00","2026-12-24 00:00"); d.AllDay=true;
+ var b=Json.Obj(d.Body("abc",Mad));
+ T("tot el dia: final exclusiu",Json.Str(Json.Sub(b,"start"),"date")=="2026-12-24"&&Json.Str(Json.Sub(b,"end"),"date")=="2026-12-25"&&Json.Sub(b,"start").Count==1,true);
+ d.EndDay=new DateTime(2026,12,26); b=Json.Obj(d.Body("abc",Mad));
+ T("diversos dies: final exclusiu",Json.Str(Json.Sub(b,"end"),"date")=="2026-12-27",true);
+ d.EndDay=new DateTime(2027,1,1); b=Json.Obj(d.Body("abc",Mad));
+ T("diversos dies: canvi d'any",Json.Str(Json.Sub(b,"end"),"date")=="2027-01-02",true);
+ var back=new GoogleCal(); back.Add(Json.Obj(Echo(d.Body("abcde",Mad))));
+ T("tot el dia es mostra fins a l'ultim dia",Show(back.Between(new DateTime(2026,12,1),new DateTime(2027,2,1))[0])=="1224+9",true);
+ b=Json.Obj(D("Classe","2026-12-16 10:00","2026-12-16 11:00").Body("abc",Mad));
+ T("hora d'hivern +01:00",Json.Str(Json.Sub(b,"start"),"dateTime")=="2026-12-16T10:00:00+01:00"&&Json.Str(Json.Sub(b,"end"),"dateTime")=="2026-12-16T11:00:00+01:00",true);
+ T("hora d'estiu +02:00",Draft.Rfc3339(new DateTime(2027,7,1,10,0,0),Mad)=="2027-07-01T10:00:00+02:00",true);
+ T("dia del canvi d'hora de marc",Draft.Rfc3339(new DateTime(2027,3,28,1,30,0),Mad)=="2027-03-28T01:30:00+01:00"&&Draft.Rfc3339(new DateTime(2027,3,28,10,0,0),Mad)=="2027-03-28T10:00:00+02:00",true);
+ T("hora que no existeix (02:30 de marc)",Draft.Rfc3339(new DateTime(2027,3,28,2,30,0),Mad)=="2027-03-28T03:30:00+02:00",true);
+ T("dia del canvi d'hora d'octubre",Draft.Rfc3339(new DateTime(2026,10,25,1,30,0),Mad)=="2026-10-25T01:30:00+02:00"&&Draft.Rfc3339(new DateTime(2026,10,25,10,0,0),Mad)=="2026-10-25T10:00:00+01:00",true);
+ T("hora repetida (02:30 d'octubre)",Draft.Rfc3339(new DateTime(2026,10,25,2,30,0),Mad)=="2026-10-25T02:30:00+01:00",true);
+ b=Json.Obj(D("Nit","2026-10-24 22:00","2026-10-25 10:00").Body("abc",Mad));
+ T("creua el canvi d'hora",Json.Str(Json.Sub(b,"start"),"dateTime")=="2026-10-24T22:00:00+02:00"&&Json.Str(Json.Sub(b,"end"),"dateTime")=="2026-10-25T10:00:00+01:00",true);
+ T("altres zones",Draft.Rfc3339(new DateTime(2026,12,16,9,0,0),TimeZoneInfo.FindSystemTimeZoneById("Eastern Standard Time"))=="2026-12-16T09:00:00-05:00"&&Draft.Rfc3339(new DateTime(2026,12,16,9,0,0),TimeZoneInfo.FindSystemTimeZoneById("India Standard Time"))=="2026-12-16T09:00:00+05:30"&&Draft.Rfc3339(new DateTime(2026,12,16,9,0,0),TimeZoneInfo.Utc)=="2026-12-16T09:00:00+00:00",true);
+ string weird="Reunió \"àèòç·ÑÜ\" & <b>'x'</b> \\ / € 😀 l·l";
+ d=D("  "+weird+"\r\n  ","2026-12-16 10:00","2026-12-16 11:00"); d.Location="Plaça d'Espanya, 1 · 2n-3a";
+ b=Json.Obj(d.Body("abc",Mad));
+ T("accents i caracters especials",Json.Str(b,"summary")==weird&&Json.Str(b,"location")=="Plaça d'Espanya, 1 · 2n-3a",true);
+ T("utf-8 d'anada i tornada",Json.Str(Json.Obj(System.Text.Encoding.UTF8.GetString(new System.Text.UTF8Encoding(false).GetBytes(d.Body("abc",Mad)))),"summary")==weird,true);
+ b=Json.Obj(D("   ","2026-12-16 10:00","2026-12-16 11:00").Body("abc",Mad));
+ T("titol buit: sense summary",!b.ContainsKey("summary")&&!b.ContainsKey("location"),true);
+ var gc=new GoogleCal(); gc.Add(Json.Obj(Echo(D("","2026-12-16 10:00","2026-12-16 11:00").Body("senset",Mad))));
+ T("titol buit es mostra com (sense títol)",gc.Between(new DateTime(2026,12,16),new DateTime(2026,12,17))[0].Title=="(sense títol)",true);
+ T("recordatoris per defecte i sense convidats",b.ContainsKey("reminders")&&Json.Sub(b,"reminders").Count==1&&(bool)Json.Sub(b,"reminders")["useDefault"]&&!b.ContainsKey("attendees")&&Json.Str(b,"id")=="abc",true);
+ // L'id
+ var cr=new EventCreator(); string id0=cr.Id;
+ T("id uuid hexadecimal minuscul",System.Text.RegularExpressions.Regex.IsMatch(id0,"^[0-9a-f]{32}$")&&new EventCreator().Id!=id0,true);
+ T("adreca d'insert",EventCreator.InsertUrl.StartsWith(G.EventsUrl+"?")&&EventCreator.InsertUrl.Contains("sendUpdates=none")&&G.Allowed(EventCreator.InsertUrl)&&G.Allowed(EventCreator.ItemUrl(id0))&&EventCreator.ItemUrl(id0).StartsWith(G.EventsUrl+"/"+id0+"?"),true);
+
+ string tmp=Path.Combine(Path.GetTempPath(),"G2W-proves-"+Guid.NewGuid().ToString("N"));
+ try{
+  Draft ev=D(weird,"2026-12-16 10:00","2026-12-16 11:00"); SaveResult r;
+  // Tot bé
+  var f=new Fake(); f.Do=(m,u,body)=>R(200,Echo(body)); cr=new EventCreator();
+  r=cr.Save(f.Send,Acc(tmp),ev,Mad);
+  T("creat",r.Outcome==Outcome.Created&&Json.Str(r.Item,"id")==cr.Id&&f.Log.Count==1&&f.Log[0]=="POST insert tok1",true);
+  T("envia el cos",Json.Str(Json.Obj(f.Bodies[0]),"id")==cr.Id&&Json.Str(Json.Obj(f.Bodies[0]),"summary")==weird,true);
+  // Error de xarxa i reintent amb el mateix id
+  f=new Fake(); int n=0; f.Do=(m,u,body)=>{n++; if(n==1)throw new IOException(G.Offline); return R(200,Echo(body));}; cr=new EventCreator(); string id=cr.Id; var acc=Acc(tmp);
+  r=cr.Save(f.Send,acc,ev,Mad);
+  T("error de xarxa: no se sap",r.Outcome==Outcome.Unsure&&r.Item==null&&cr.Pending&&r.Message!=null&&!r.Message.Contains("Reuni")&&!r.Message.Contains("tok"),true);
+  r=cr.Save(f.Send,acc,ev,Mad);
+  T("reintent amb el mateix id",r.Outcome==Outcome.Created&&cr.Id==id&&f.Bodies.Count==2&&f.Bodies[0]==f.Bodies[1]&&Json.Str(Json.Obj(f.Bodies[1]),"id")==id&&!cr.Pending,true);
+  // 409: el primer intent ja l'havia creat
+  string created=null; f=new Fake(); n=0;
+  f.Do=(m,u,body)=>{ if(m=="GET")return created==null?R(404,"{}"):R(200,created); n++; created=Echo(body); if(n==1)throw new IOException(G.Offline); return R(409,"{\"error\":{\"code\":409,\"message\":\"The requested identifier already exists.\"}}"); };
+  cr=new EventCreator(); acc=Acc(tmp);
+  r=cr.Save(f.Send,acc,ev,Mad); T("409: primer intent dubtos",r.Outcome==Outcome.Unsure,true);
+  r=cr.Save(f.Send,acc,ev,Mad);
+  T("409 amb el mateix: creat",r.Outcome==Outcome.Created&&Json.Str(r.Item,"id")==cr.Id&&f.Log.Count==3&&f.Log[1].StartsWith("POST insert")&&f.Log[2].StartsWith("GET item"),true);
+  // 409 amb dades diferents
+  f=new Fake(); f.Do=(m,u,body)=>m=="GET"?R(200,Echo(D("Una altra cosa","2026-12-16 10:00","2026-12-16 11:00").Body(cr.Id,Mad))):R(409,"{}"); cr=new EventCreator(); id=cr.Id;
+  r=cr.Save(f.Send,Acc(tmp),ev,Mad);
+  T("409 amb dades diferents: avisa",r.Outcome==Outcome.Earlier&&r.Item!=null&&r.Message!=null,true);
+  f.Do=(m,u,body)=>R(200,Echo(body)); r=cr.Save(f.Send,Acc(tmp),ev,Mad);
+  T("si torna a desar, en fa un de nou",r.Outcome==Outcome.Created&&cr.Id!=id,true);
+  // Canvia les dades després d'un intent dubtós: primer comprova si ja existeix
+  f=new Fake(); created=null; n=0;
+  f.Do=(m,u,body)=>{ if(m=="GET")return created==null?R(404,"{\"error\":{\"code\":404}}"):R(200,created); n++; if(n==1){created=Echo(body);throw new IOException(G.Offline);} return R(200,Echo(body)); };
+  cr=new EventCreator(); acc=Acc(tmp); id=cr.Id;
+  r=cr.Save(f.Send,acc,ev,Mad); T("canvi despres de dubte: primer intent",r.Outcome==Outcome.Unsure,true);
+  Draft ev2=ev.Copy(); ev2.Title="Títol canviat";
+  r=cr.Save(f.Send,acc,ev2,Mad);
+  T("canvi despres de dubte: ja existia, avisa",r.Outcome==Outcome.Earlier&&f.Log.Count==2&&f.Log[1].StartsWith("GET item")&&Json.Str(r.Item,"summary")==weird,true);
+  T("canvi despres de dubte: no l'ha tornat a enviar",f.Bodies.Count==1,true);
+  f=new Fake(); n=0; f.Do=(m,u,body)=>{ if(m=="GET")return R(404,"{}"); n++; if(n==1)throw new IOException(G.Offline); return R(200,Echo(body)); };
+  cr=new EventCreator(); acc=Acc(tmp); id=cr.Id;
+  cr.Save(f.Send,acc,ev,Mad); r=cr.Save(f.Send,acc,ev2,Mad);
+  T("canvi despres de dubte: no existia, el crea amb les dades noves",r.Outcome==Outcome.Created&&f.Log[1].StartsWith("GET item")&&f.Log[2].StartsWith("POST insert")&&Json.Str(r.Item,"summary")=="Títol canviat"&&cr.Id==id,true);
+  f=new Fake(); n=0; f.Do=(m,u,body)=>{ if(m=="GET")throw new IOException(G.Offline); n++; throw new IOException(G.Offline); };
+  cr=new EventCreator(); acc=Acc(tmp); cr.Save(f.Send,acc,ev,Mad); r=cr.Save(f.Send,acc,ev2,Mad);
+  T("canvi despres de dubte sense connexio: no envia",r.Outcome!=Outcome.Created&&f.Bodies.Count==1&&cr.Pending,true);
+  // 401: renova el token un sol cop
+  f=new Fake(); f.Do=(m,u,body)=>R(200,Echo(body)); var f401=f.Do; f.Do=(m,u,body)=>f.Log[f.Log.Count-1].EndsWith("tok1")?R(401,"{}"):f401(m,u,body);
+  acc=Acc(tmp); cr=new EventCreator(); r=cr.Save(f.Send,acc,ev,Mad);
+  T("401 amb renovacio",r.Outcome==Outcome.Created&&f.Tokens==1&&f.Log.Count==2&&f.Log[1]=="POST insert tok2"&&f.Bodies[0]==f.Bodies[1],true);
+  f=new Fake(); f.Do=(m,u,body)=>R(401,"{}"); acc=Acc(tmp); cr=new EventCreator(); r=cr.Save(f.Send,acc,ev,Mad);
+  T("401 dos cops: cal reconnectar i no insisteix",r.Outcome==Outcome.Reconnect&&f.Log.Count==2&&f.Tokens==1&&acc.NeedsReconnect,true);
+  f=new Fake(); f.Do=(m,u,body)=>R(403,"{\"error\":{\"errors\":[{\"reason\":\"insufficientPermissions\"}]}}"); acc=Acc(tmp); r=new EventCreator().Save(f.Send,acc,ev,Mad);
+  T("sense permis: cal reconnectar",r.Outcome==Outcome.Reconnect&&f.Log.Count==1,true);
+  // Errors que no es reintenten
+  f=new Fake(); f.Do=(m,u,body)=>R(503,""); cr=new EventCreator(); r=cr.Save(f.Send,Acc(tmp),ev,Mad);
+  T("503: no se sap i no reintenta",r.Outcome==Outcome.Unsure&&f.Log.Count==1&&cr.Pending,true);
+  f=new Fake(); f.Do=(m,u,body)=>R(400,"{\"error\":{\"message\":\"Bad Request\"}}"); cr=new EventCreator(); r=cr.Save(f.Send,Acc(tmp),ev,Mad);
+  T("400: no s'ha creat",r.Outcome==Outcome.Failed&&f.Log.Count==1&&!cr.Pending,true);
+  f=new Fake(); f.Do=(m,u,body)=>R(429,""); r=new EventCreator().Save(f.Send,Acc(tmp),ev,Mad);
+  T("429: no s'ha creat",r.Outcome==Outcome.Failed&&f.Log.Count==1,true);
+  f=new Fake(); f.Do=(m,u,body)=>R(200,"<html>"); cr=new EventCreator(); r=cr.Save(f.Send,Acc(tmp),ev,Mad);
+  T("resposta estranya: no diu que s'ha creat",r.Outcome==Outcome.Unsure&&r.Item==null,true);
+  // Sense connexió abans d'enviar (renovant el token): segur que no s'ha creat
+  acc=new GoogleAccount(tmp); acc.SaveClient(GoogleClient.Parse(ClientJson("installed",FakeId,"GOCSPX-inventat_0123456789"))); acc.Accept(new TokenSet{Access="vell",Refresh="1//r",ExpiresUtc=DateTime.UtcNow.AddMinutes(-5)});
+  f=new Fake(); f.Do=(m,u,body)=>R(200,Echo(body)); cr=new EventCreator();
+  r=cr.Save((m,u,fo,be)=>{if(u==G.TokenUrl)throw new IOException(G.Offline);return f.Send(m,u,fo,be);},acc,ev,Mad);
+  T("sense connexio abans d'enviar",r.Outcome==Outcome.Failed&&f.Log.Count==0&&!cr.Pending&&!acc.NeedsReconnect,true);
+  // Un tall i després un altre error: mentre no se sap si el primer l'ha creat, no es pot dir que no s'ha creat
+  Func<SaveResult,bool> stillUnsure=x=>x.Outcome==Outcome.Unsure&&x.Message.Contains("no se sap")&&x.Message.Contains("no es duplicarà")&&!x.Message.Contains("No s'ha creat");
+  f=new Fake(); n=0; f.Do=(m,u,body)=>{n++; if(n==1)throw new IOException(G.Offline); return R(429,"{}");}; cr=new EventCreator(); acc=Acc(tmp); id=cr.Id;
+  cr.Save(f.Send,acc,ev,Mad); r=cr.Save(f.Send,acc,ev,Mad);
+  T("tall i despres 429: encara no se sap",stillUnsure(r)&&cr.Id==id&&cr.Pending,true);
+  f.Do=(m,u,body)=>R(403,"{\"error\":{\"errors\":[{\"reason\":\"rateLimitExceeded\"}]}}"); r=cr.Save(f.Send,acc,ev,Mad);
+  T("tall i despres 403: encara no se sap",stillUnsure(r)&&cr.Id==id,true);
+  f.Do=(m,u,body)=>R(400,"{}"); r=cr.Save(f.Send,acc,ev,Mad);
+  T("tall i despres 400: encara no se sap",stillUnsure(r)&&cr.Id==id,true);
+  f.Do=(m,u,body)=>R(200,Echo(body)); r=cr.Save(f.Send,acc,ev,Mad);
+  T("tall, 429 i despres exit amb el mateix id",r.Outcome==Outcome.Created&&Json.Str(r.Item,"id")==id&&!cr.Pending,true);
+  // Tall i després sense connexió abans d'enviar (renovant el token)
+  f=new Fake(); f.Do=(m,u,body)=>{throw new IOException(G.Offline);}; cr=new EventCreator(); id=cr.Id;
+  cr.Save(f.Send,Acc(tmp),ev,Mad);
+  var accOff=new GoogleAccount(tmp); accOff.Load(); int posts=f.Bodies.Count;
+  r=cr.Save((m,u,fo,be)=>{if(u==G.TokenUrl)throw new IOException(G.Offline);return f.Send(m,u,fo,be);},accOff,ev,Mad);
+  T("tall i despres sense connexio: encara no se sap",stillUnsure(r)&&cr.Id==id&&cr.Pending&&f.Bodies.Count==posts,true);
+  // Tall i després error a la comprovació (amb dades canviades)
+  f=new Fake(); n=0; f.Do=(m,u,body)=>{ if(m=="GET")return R(500,""); n++; throw new IOException(G.Offline); }; cr=new EventCreator(); acc=Acc(tmp); id=cr.Id;
+  cr.Save(f.Send,acc,ev,Mad); r=cr.Save(f.Send,acc,ev2,Mad);
+  T("tall i despres error a la comprovacio: encara no se sap",stillUnsure(r)&&cr.Id==id&&cr.Pending&&f.Bodies.Count==1,true);
+  f.Do=(m,u,body)=>{ if(m=="GET")throw new IOException(G.Offline); throw new IOException(G.Offline); }; r=cr.Save(f.Send,acc,ev2,Mad);
+  T("tall i despres comprovacio sense connexio: encara no se sap",stillUnsure(r)&&cr.Id==id&&f.Bodies.Count==1,true);
+  f.Do=(m,u,body)=>m=="GET"?R(404,"{}"):R(200,Echo(body)); r=cr.Save(f.Send,acc,ev2,Mad);
+  T("comprovacio que resol: el crea amb el mateix id",r.Outcome==Outcome.Created&&Json.Str(r.Item,"id")==id&&Json.Str(r.Item,"summary")=="Títol canviat",true);
+  // Tall i després cal tornar a connectar
+  f=new Fake(); n=0; f.Do=(m,u,body)=>{n++; if(n==1)throw new IOException(G.Offline); return R(401,"{}");}; cr=new EventCreator(); acc=Acc(tmp); id=cr.Id;
+  cr.Save(f.Send,acc,ev,Mad); r=cr.Save(f.Send,acc,ev,Mad);
+  T("tall i despres reconnectar: ho diu i conserva l'id",r.Outcome==Outcome.Reconnect&&r.Message.Contains("no se sap")&&cr.Id==id&&cr.Pending,true);
+  // Tall i després èxit
+  f=new Fake(); n=0; f.Do=(m,u,body)=>{n++; if(n==1)throw new IOException(G.Offline); return R(200,Echo(body));}; cr=new EventCreator(); acc=Acc(tmp); id=cr.Id;
+  r=cr.Save(f.Send,acc,ev,Mad); T("tall: no se sap",r.Outcome==Outcome.Unsure,true);
+  r=cr.Save(f.Send,acc,ev,Mad);
+  T("tall i despres exit",r.Outcome==Outcome.Created&&Json.Str(r.Item,"id")==id&&f.Bodies.Count==2&&f.Bodies[0]==f.Bodies[1]&&!cr.Pending,true);
+  // Sense intent dubtós, un error segueix dient que no s'ha creat
+  f=new Fake(); f.Do=(m,u,body)=>R(429,""); r=new EventCreator().Save(f.Send,Acc(tmp),ev,Mad);
+  T("429 sense tall abans: no s'ha creat",r.Outcome==Outcome.Failed&&r.Message.Contains("No s'ha creat"),true);
+  // La finestra: en tancar-la amb un intent dubtós ho avisa
+  using(var nf=new NewEventForm(new Store(),new DateTime(2026,12,20),new DateTime(2026,12,16,10,20,0),System.Drawing.SystemIcons.Application,a=>a(),1f,new System.Drawing.Rectangle(0,0,1920,1032))){
+   IntPtr hh=nf.Handle;
+   T("tancar sense canvis no pregunta",nf.CloseQuestion()==null,true);
+   f=new Fake(); f.Do=(m,u,body)=>{throw new IOException(G.Offline);};
+   r=nf.SaveWith(f.Send,Acc(tmp));
+   string q=nf.CloseQuestion();
+   T("tancar amb un intent dubtos avisa",r.Outcome==Outcome.Unsure&&q!=null&&q.Contains("potser ja s'ha creat")&&q.Contains("Comprova-ho al calendari"),true);
+   bool refreshed=false; string asked=null; nf.RefreshWanted+=delegate{refreshed=true;};
+   nf.Confirm=x=>{asked=x;return false;}; nf.Close();
+   T("si no la tanca, no actualitza",asked==q&&!refreshed&&!nf.IsDisposed,true);
+   nf.Confirm=x=>true; nf.Close();
+   T("en tancar-la, actualitza Google",refreshed,true);
+  }
+  // Només GET i POST, només a Google
+  var all=new List<string>(); f=new Fake(); f.Do=(m,u,body)=>{all.Add(m+" "+u);return m=="GET"?R(404,"{}"):R(409,"{}");};
+  new EventCreator().Save(f.Send,Acc(tmp),ev,Mad);
+  T("nomes GET i POST a google",all.Count>0&&all.All(x=>(x.StartsWith("GET ")||x.StartsWith("POST "))&&G.Allowed(x.Substring(x.IndexOf(' ')+1))),true);
+ }finally{try{Directory.Delete(tmp,true);}catch(Exception){}}
+
+ // Una actualitzacio que ja s'havia començat no fa desapareixer el que s'acaba de crear
+ var cal=new GoogleCal(); DateTime ua=new DateTime(2026,12,1,0,0,0,DateTimeKind.Utc),ub=new DateTime(2027,1,1,0,0,0,DateTimeKind.Utc);
+ cal.Merge(ua,ub,new List<Dictionary<string,object>>{Item("{\"id\":\"vell\",\"summary\":\"Vell\",\"start\":{\"date\":\"2026-12-10\"},\"end\":{\"date\":\"2026-12-11\"}}")});
+ int since=cal.Version; // comença l'actualitzacio
+ cal.Add(Json.Obj(Echo(D("Nou","2026-12-16 10:00","2026-12-16 11:00").Body("nou00",Mad)))); // es crea mentrestant
+ cal.Merge(ua,ub,new List<Dictionary<string,object>>{Item("{\"id\":\"vell\",\"summary\":\"Vell\",\"start\":{\"date\":\"2026-12-10\"},\"end\":{\"date\":\"2026-12-11\"}}")},since);
+ T("actualitzacio simultania no l'esborra",cal.Events.ContainsKey("nou00")&&cal.Events.ContainsKey("vell"),true);
+ cal.Merge(ua,ub,new List<Dictionary<string,object>>{Item(Echo(D("Nou","2026-12-16 10:00","2026-12-16 11:00").Body("nou00",Mad)))},cal.Version);
+ T("la seguent actualitzacio el porta de Google",cal.Events.ContainsKey("nou00")&&!cal.Events.ContainsKey("vell"),true);
+ cal.Merge(ua,ub,new List<Dictionary<string,object>>(),cal.Version);
+ T("si s'esborra a Google, desapareix",!cal.Events.ContainsKey("nou00"),true);
+ var copy=new GoogleCal(); cal.Add(Json.Obj(Echo(D("Desat","2026-12-16 10:00","2026-12-16 11:00").Body("desat",Mad)))); copy.Load(cal.Save());
+ T("es desa a la copia local",copy.Events.ContainsKey("desat")&&copy.Events["desat"].Title=="Desat",true);
+ T("no afegeix cancel.lats",cal.Add(Item("{\"id\":\"c\",\"status\":\"cancelled\"}"))==null&&cal.Add(null)==null,true);
+}
+
+// ---- La finestra de crear ----
+static double Lum(System.Drawing.Color c){Func<double,double> f=v=>{v/=255;return v<=0.03928?v/12.92:Math.Pow((v+0.055)/1.055,2.4);};return 0.2126*f(c.R)+0.7152*f(c.G)+0.0722*f(c.B);}
+static double Contrast(System.Drawing.Color a,System.Drawing.Color b){double x=Lum(a),y=Lum(b);return (Math.Max(x,y)+0.05)/(Math.Min(x,y)+0.05);}
+static void FormFits(string n,float k,System.Drawing.Rectangle wa){
+ using(var f=new NewEventForm(new Store(),new DateTime(2026,12,20),new DateTime(2026,12,16,10,20,0),System.Drawing.SystemIcons.Application,a=>a(),k,wa)){
+  IntPtr h=f.Handle; f.PerformLayout();
+  Console.WriteLine("   "+n+": finestra "+f.Width+"x"+f.Height+" a "+f.Left+","+f.Top);
+  T(n+" dins l'area util",wa.Contains(f.Bounds),true);
+  int right=f.Controls.Cast<System.Windows.Forms.Control>().Max(c=>c.Right),bottom=f.Controls.Cast<System.Windows.Forms.Control>().Max(c=>c.Bottom);
+  T(n+" es veu tot",right<=f.ClientSize.Width&&bottom<=f.ClientSize.Height,true);
+ }}
+// Tots els missatges que pot donar EventCreator: cada codi de Google, amb i sense un intent dubtós abans, i els textos fixos de la finestra
+static List<string> AllMessages(){
+ var all=new HashSet<string>(NewEventForm.Texts);
+ string tmp=Path.Combine(Path.GetTempPath(),"G2W-proves-"+Guid.NewGuid().ToString("N"));
+ try{
+  Draft ev=D("x","2026-12-16 10:00","2026-12-16 11:00"),ev2=D("y","2026-12-16 10:00","2026-12-16 11:00");
+  Action<SaveResult> add=r=>{if(r!=null&&r.Message!=null)all.Add(r.Message);};
+  int[] codes={200,400,401,403,404,408,409,410,429,500,502,503,504,599};
+  foreach(int c in codes) foreach(bool before in new[]{false,true}) foreach(int g in new[]{200,404,500,-1}){
+   int code=c,get=g; var f=new Fake(); bool first=before; EventCreator cr=new EventCreator(); string idd=cr.Id;
+   f.Do=(m,u,body)=>{
+    if(m=="GET"){ if(get<0)throw new IOException(G.Offline); return get==200?R(200,Echo(ev2.Body(idd,Mad))):R(get,"{}"); }
+    if(first){first=false;throw new IOException(G.Offline);}
+    return code==200?R(200,"<html>"):R(code,"{}"); };
+   var acc=Acc(tmp);
+   if(before) add(cr.Save(f.Send,acc,ev,Mad));
+   add(cr.Save(f.Send,acc,ev,Mad));
+   if(before){ f=new Fake(); first=true; cr=new EventCreator(); idd=cr.Id; f.Do=(m,u,body)=>{ if(m=="GET"){ if(get<0)throw new IOException(G.Offline); return get==200?R(200,Echo(ev.Body(idd,Mad))):R(get,"{}"); } if(first){first=false;throw new IOException(G.Offline);} return code==200?R(200,"<html>"):R(code,"{}"); };
+    acc=Acc(tmp); add(cr.Save(f.Send,acc,ev,Mad)); add(cr.Save(f.Send,acc,ev2,Mad)); }
+  }
+  // Sense connexió abans d'enviar, amb i sense intent dubtós
+  foreach(bool before in new[]{false,true}){
+   var f=new Fake(); f.Do=(m,u,body)=>{throw new IOException(G.Offline);}; var cr=new EventCreator();
+   if(before) add(cr.Save(f.Send,Acc(tmp),ev,Mad));
+   var off=new GoogleAccount(tmp); off.Load();
+   add(cr.Save((m,u,fo,be)=>{if(u==G.TokenUrl)throw new IOException(G.Offline);return f.Send(m,u,fo,be);},off,ev,Mad));
+  }
+ }finally{try{Directory.Delete(tmp,true);}catch(Exception){}}
+ return all.ToList();
+}
+static void FormTests(){
+ var wa=new System.Drawing.Rectangle(0,0,1920,1032);
+ FormFits("crear 1080p 100%",1f,wa);
+ FormFits("crear 1080p 125%",1.25f,new System.Drawing.Rectangle(0,0,1920,1020));
+ FormFits("crear 1080p 150%",1.5f,new System.Drawing.Rectangle(0,0,1920,1008));
+ FormFits("crear 1366x768 125%",1.25f,new System.Drawing.Rectangle(0,0,1366,708));
+ FormFits("crear 1280x720 150%",1.5f,new System.Drawing.Rectangle(0,0,1280,648));
+ FormFits("crear segona pantalla 150%",1.5f,new System.Drawing.Rectangle(1920,-200,1920,1008));
+ using(var f=new NewEventForm(new Store(),new DateTime(2026,12,20),new DateTime(2026,12,16,10,20,0),System.Drawing.SystemIcons.Application,a=>a(),1f,wa)){
+  IntPtr h=f.Handle;
+  T("crear: comença el dia triat a les 9",f.StartDay.Value==new DateTime(2026,12,20)&&f.StartTime.Value==new TimeSpan(9,0,0)&&f.EndDay.Value==new DateTime(2026,12,20)&&f.EndTime.Value==new TimeSpan(10,0,0),true);
+  T("crear: enter desa i esc tanca",f.AcceptButton==f.SaveButton&&f.CancelButton==f.CancelBtn,true);
+  var order=new System.Windows.Forms.Control[]{f.TitleField,f.AllDay,f.StartDay,f.StartTime,f.EndDay,f.EndTime,f.PlaceField,f.CancelBtn,f.SaveButton};
+  bool inc=true; for(int i=1;i<order.Length;i++) if(order[i].TabIndex<=order[i-1].TabIndex) inc=false;
+  T("crear: ordre del tabulador",inc&&f.TitleField.Box.TabStop&&f.StartDay.Box.TabStop&&!f.TitleField.TabStop,true);
+  f.StartTime.Box.Text="15.30"; f.StartTime.Commit();
+  T("crear: canviar l'hora d'inici mou el final",f.EndTime.Value==new TimeSpan(16,30,0)&&f.EndTime.Box.Text=="16:30",true);
+  f.StartDay.Box.Text="22/12/2026"; f.StartDay.Commit();
+  T("crear: canviar el dia d'inici mou el final",f.EndDay.Value==new DateTime(2026,12,22)&&f.Current().Start==new DateTime(2026,12,22,15,30,0)&&f.Current().End==new DateTime(2026,12,22,16,30,0),true);
+  f.EndTime.Box.Text="14:00"; f.EndTime.Commit();
+  T("crear: final abans de l'inici no es pot desar",f.Current().Problem(TimeZoneInfo.Local)!=null,true);
+  f.EndTime.Box.Text="23:59"; f.EndTime.Commit(); f.StartTime.Box.Text="23:00"; f.StartTime.Commit();
+  T("crear: durada que passa de mitjanit",f.EndDay.Value==new DateTime(2026,12,23)&&f.EndTime.Value==new TimeSpan(7,29,0),true);
+  f.AllDay.Checked=true; var d=f.Current();
+  T("crear: tot el dia",d.AllDay&&Json.Str(Json.Sub(Json.Obj(d.Body("abc",Mad)),"end"),"date")=="2026-12-24",true);
+  f.StartDay.Box.Text="dia dolent"; T("crear: data que no s'entén",!f.StartDay.Commit()&&f.StartDay.Bad,true);
+ }
+ // Tots els missatges hi caben sencers
+ var msgs=AllMessages();
+ Console.WriteLine("   missatges diferents: "+msgs.Count+", el mes llarg de "+msgs.Max(x=>x.Length)+" caracters");
+ T("s'han recollit els missatges",msgs.Count>=25&&msgs.Contains(NewEventForm.Saving)&&msgs.Any(x=>x.StartsWith("Aquest esdeveniment ja s'havia creat")),true);
+ var scales=new[]{new{n="100%",k=1f,wa=new System.Drawing.Rectangle(0,0,1920,1032)},new{n="125%",k=1.25f,wa=new System.Drawing.Rectangle(0,0,1920,1020)},new{n="150%",k=1.5f,wa=new System.Drawing.Rectangle(0,0,1920,1008)}};
+ foreach(var sc in scales) using(var f=new NewEventForm(new Store(),new DateTime(2026,12,20),new DateTime(2026,12,16,10,20,0),System.Drawing.SystemIcons.Application,a=>a(),sc.k,sc.wa)){
+  IntPtr h=f.Handle; int h0=f.Height,area0=f.MsgArea.Height; var bad=new List<string>(); int tallest=0;
+  foreach(string m in msgs){ f.Say(m,true); if(!f.MessageFits()) bad.Add(m); tallest=Math.Max(tallest,f.MsgArea.Height); }
+  Console.WriteLine("   "+sc.n+": espai del missatge de "+area0+" a "+tallest+" px");
+  foreach(string m in bad) Console.WriteLine("     no hi cap: "+m);
+  T("tots els missatges hi caben sencers a "+sc.n,bad.Count==0,true);
+  T("l'espai creix amb els llargs a "+sc.n,tallest>area0,true);
+  f.Say("",false); T("i torna a la mida de sempre a "+sc.n,f.Height==h0&&f.MsgArea.Height==area0,true);
+ }
+ // Una pantalla molt petita: mai fora de l'area util (si cal, el missatge es desplaça)
+ using(var f=new NewEventForm(new Store(),new DateTime(2026,12,20),new DateTime(2026,12,16,10,20,0),System.Drawing.SystemIcons.Application,a=>a(),1.5f,new System.Drawing.Rectangle(0,0,1280,560))){
+  IntPtr h=f.Handle; bool inside=true; string longest=msgs.OrderByDescending(x=>x.Length).First();
+  foreach(string m in msgs){ f.Say(m,true); if(!new System.Drawing.Rectangle(0,0,1280,560).Contains(f.Bounds)) inside=false; }
+  f.Say(longest+" "+longest+" "+longest,true);
+  T("pantalla petita: mai fora de l'area util",inside&&new System.Drawing.Rectangle(0,0,1280,560).Contains(f.Bounds)&&f.SaveButton.Bottom<=f.ClientSize.Height,true);
+ }
+ // Escriure dates i hores amb el teclat
+ DateTime dd; TimeSpan tt; DateTime today=new DateTime(2026,12,16);
+ T("data dd/mm/aaaa",DateBox.Parse("20/12/2026",today,out dd)&&dd==new DateTime(2026,12,20),true);
+ T("data amb dia de la setmana",DateBox.Parse(DateBox.Format(new DateTime(2027,1,5)),today,out dd)&&dd==new DateTime(2027,1,5)&&DateBox.Format(new DateTime(2027,1,5))=="dt. 05/01/2027",true);
+ T("data curta",DateBox.Parse("5/1/27",today,out dd)&&dd==new DateTime(2027,1,5)&&DateBox.Parse("24-12",today,out dd)&&dd==new DateTime(2026,12,24)&&DateBox.Parse("2027-03-28",today,out dd)&&dd==new DateTime(2027,3,28),true);
+ T("data impossible",DateBox.Parse("30/02/2027",today,out dd)||DateBox.Parse("",today,out dd)||DateBox.Parse("demà",today,out dd)||DateBox.Parse("1/2/3/4",today,out dd)||DateBox.Parse("12/13/2026",today,out dd),false);
+ T("hores",TimeBox.Parse("9:30",out tt)&&tt==new TimeSpan(9,30,0)&&TimeBox.Parse("9.30",out tt)&&tt==new TimeSpan(9,30,0)&&TimeBox.Parse("9h30",out tt)&&tt==new TimeSpan(9,30,0)&&TimeBox.Parse("930",out tt)&&tt==new TimeSpan(9,30,0)&&TimeBox.Parse("17",out tt)&&tt==new TimeSpan(17,0,0)&&TimeBox.Parse("0005",out tt)&&tt==new TimeSpan(0,5,0)&&TimeBox.Parse(" 18 h ",out tt)&&tt==new TimeSpan(18,0,0),true);
+ T("hora impossible",TimeBox.Parse("24:00",out tt)||TimeBox.Parse("9:60",out tt)||TimeBox.Parse("",out tt)||TimeBox.Parse("abc",out tt)||TimeBox.Parse("9:3",out tt)||TimeBox.Parse("12345",out tt),false);
+ T("fletxes de l'hora",TimeBox.Stepped(new TimeSpan(9,7,0),1,false)==new TimeSpan(9,15,0)&&TimeBox.Stepped(new TimeSpan(9,7,0),-1,false)==new TimeSpan(9,0,0)&&TimeBox.Stepped(new TimeSpan(9,0,0),-1,false)==new TimeSpan(8,45,0)&&TimeBox.Stepped(new TimeSpan(23,45,0),1,false)==TimeSpan.Zero&&TimeBox.Stepped(new TimeSpan(9,30,0),1,true)==new TimeSpan(10,0,0),true);
+ // Llegible en tema clar i fosc (contrast WCAG de 4,5 com a minim)
+ byte[] pal={153,235,255,0,76,194,255,0,0,145,248,0,0,120,212,0,0,103,192,0,0,62,146,0,0,26,104,0};
+ foreach(bool dark in new[]{false,true}){
+  Theme th=Theme.Make(dark,false,pal); string n=dark?"fosc":"clar";
+  T("contrast "+n+": text dels camps",Contrast(th.Text,Field.Inside(th))>=4.5,true);
+  T("contrast "+n+": etiquetes i avisos",Contrast(th.Text,th.Back)>=4.5&&Contrast(th.Due,th.Back)>=4.5&&Contrast(th.Soft,th.Back)>=4.5,true);
+  T("contrast "+n+": dia i hora triats",Contrast(th.OnAccent,th.Accent)>=4.5,true);
+ }
+}
+}

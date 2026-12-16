@@ -25,7 +25,7 @@ namespace CalendariBarra
         readonly Flyout fly; readonly NotifyIcon tray; readonly HotKey key; readonly ClockHook clock;
         readonly System.Windows.Forms.Timer tick;
         readonly Icon appIcon;
-        Settings settings; Icon trayIcon; DateTime iconDay, lastTry = DateTime.MinValue;
+        Settings settings; NewEventForm creating; Icon trayIcon; DateTime iconDay, lastTry = DateTime.MinValue;
         int pending, generation;
 
         [STAThread]
@@ -81,6 +81,7 @@ namespace CalendariBarra
             fly.SettingsWanted += delegate { OpenSettings(); };
             fly.RefreshWanted += delegate { Refresh(); };
             fly.RangeShown += Extend;
+            fly.NewWanted += delegate { NewEvent(fly.Selected); };
 
             var menu = new ContextMenuStrip();
             menu.Items.Add("Obrir el calendari", null, delegate { Show(); });
@@ -127,9 +128,10 @@ namespace CalendariBarra
         void Resumed(object s, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume) { clock.Rescan(); lastTry = DateTime.MinValue; } }
 
         void Show() { Show(Cursor.Position); }
-        void Show(Point near)
+        void Show(Point near) { Show(near, DateTime.Today); }
+        void Show(Point near, DateTime day)
         {
-            fly.Open(near);
+            fly.Open(near, day);
             if (DateTime.Now - lastTry > TimeSpan.FromMinutes(5)) Refresh();
         }
 
@@ -215,7 +217,7 @@ namespace CalendariBarra
         {
             var range = new KeyValuePair<DateTime, DateTime>(a, b);
             asking.Add(range);
-            int epoch = store.GoogleEpoch;
+            int epoch = store.GoogleEpoch, since = store.GCal.Version; // el que es creï a partir d'ara no hi pot ser
             ThreadPool.QueueUserWorkItem(delegate
             {
                 List<Dictionary<string, object>> items = null; string account = null, err = null;
@@ -227,7 +229,7 @@ namespace CalendariBarra
                 {
                     asking.Remove(range);
                     if (epoch != store.GoogleEpoch) { done(null); return; } // s'ha connectat o desconnectat mentrestant
-                    if (items != null) { store.MergeGoogle(a, b, items, account); store.LastOk = DateTime.Now; }
+                    if (items != null) { store.MergeGoogle(a, b, items, account, since); store.LastOk = DateTime.Now; }
                     done(err);
                     if (settings != null) settings.GoogleUpdated();
                 });
@@ -249,6 +251,34 @@ namespace CalendariBarra
             settings.GoogleChanged += delegate { GoogleChanged(); };
             settings.FormClosed += delegate { settings = null; if (store.Configured) Show(); };
             settings.Show(); settings.Activate();
+        }
+
+        /// <summary>Obre la finestra per crear un esdeveniment (només una a la vegada). Cal Google connectat.</summary>
+        void NewEvent(DateTime day)
+        {
+            fly.Dismiss();
+            if (creating != null) { creating.Activate(); return; }
+            if (!store.Google.Connected || store.Google.NeedsReconnect)
+            {
+                string why = store.Google.Connected
+                    ? "Per crear esdeveniments, cal tornar a connectar el compte de Google. Ara s'obrirà la configuració."
+                    : "Per crear esdeveniments, primer cal connectar el teu compte de Google. Ara s'obrirà la configuració.";
+                MessageBox.Show(why, "Nou esdeveniment", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                OpenSettings();
+                return;
+            }
+            creating = new NewEventForm(store, day, appIcon, Post);
+            creating.EventCreated += delegate(Dictionary<string, object> item, int epoch)
+            {
+                DateTime? d = store.AddGoogle(item, epoch);
+                fly.Reload();
+                if (d.HasValue) Post(delegate { Show(Cursor.Position, d.Value); }); // quan la finestra ja s'ha tancat
+            };
+            creating.EventFound += delegate(Dictionary<string, object> item, int epoch) { store.AddGoogle(item, epoch); fly.Reload(); };
+            creating.ReconnectWanted += delegate { OpenSettings(); };
+            creating.RefreshWanted += delegate { Refresh(); };
+            creating.FormClosed += delegate { creating = null; };
+            creating.Show(); creating.Activate(); Win.ToFront(creating.Handle);
         }
 
         void DayIcon()

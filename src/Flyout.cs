@@ -14,6 +14,8 @@ namespace CalendariBarra
 
         readonly Store store;
         public event EventHandler SettingsWanted, RefreshWanted;
+        /// <summary>El botó "+" o Ctrl + N: crear un esdeveniment el dia triat (Selected).</summary>
+        public event EventHandler NewWanted;
         /// <summary>Quins dies es mostren (hora local): si Google no els té baixats, es demanen.</summary>
         public event Action<DateTime, DateTime> RangeShown;
         public DateTime HiddenAt = DateTime.MinValue;
@@ -61,13 +63,19 @@ namespace CalendariBarra
         DateTime GridStart { get { return month.AddDays(-(((int)month.DayOfWeek + 6) % 7)); } }
         int S(float v) { return (int)Math.Round(v * k); }
 
-        public void Open(Point near)
+        /// <summary>El dia triat.</summary>
+        public DateTime Selected { get { return sel; } }
+
+        public void Open(Point near) { Open(near, DateTime.Today); }
+
+        /// <summary>L'obre amb un dia triat (després de crear-hi un esdeveniment).</summary>
+        public void Open(Point near, DateTime day)
         {
             Screen sc = Screen.FromPoint(near);
             k = Win.Scale(new Point(sc.Bounds.X + sc.Bounds.Width / 2, sc.Bounds.Y + sc.Bounds.Height / 2));
             th = Theme.Current(); BackColor = th.Back;
             Fonts();
-            sel = DateTime.Today; month = First(sel); scroll = 0; hover = null;
+            sel = day.Date; month = First(sel); scroll = 0; hover = null;
             Reload();
             Rectangle wa = sc.WorkingArea; int m = S(12);
             int h = Math.Min(S(MaxH), wa.Height - 2 * m);
@@ -144,6 +152,7 @@ namespace CalendariBarra
                 case Keys.PageDown: Go(1); return true;
                 case Keys.Home: Pick(DateTime.Today); return true;
                 case Keys.F5: Raise(RefreshWanted); return true;
+                case Keys.Control | Keys.N: Raise(NewWanted); return true;
             }
             return base.ProcessCmdKey(ref msg, key);
         }
@@ -192,13 +201,25 @@ namespace CalendariBarra
             DateTime today = DateTime.Today;
 
             // Capçalera
-            Str(g, Cat.Up(Cat.Day(today)), fTitle, th.Text, new Rectangle(pad, S(12), w - S(76), S(36)), Mid | TextFormatFlags.EndEllipsis);
+            // Amb tres botons, els dies amb el nom més llarg no hi cabrien: la lletra s'encongeix una mica
+            string head = Cat.Up(Cat.Day(today)); var hr = new Rectangle(pad, S(12), w - S(112), S(36));
+            Font hf = fTitle;
+            for (float px = 19; px >= 15 && TextRenderer.MeasureText(g, head, hf, Size.Empty, Base).Width > hr.Width; px--)
+            {
+                if (hf != fTitle) hf.Dispose();
+                hf = new Font("Segoe UI Semibold", px * k, FontStyle.Regular, GraphicsUnit.Pixel);
+            }
+            Str(g, head, hf, th.Text, hr, Mid | TextFormatFlags.EndEllipsis);
+            if (hf != fTitle) hf.Dispose();
             var gear = new Rectangle(Width - pad - S(32), S(14), S(32), S(32));
             if (hover == "gear") Fill(g, th.Hover, gear, S(8));
             Gear(g, gear); Put(gear, "gear", delegate { Raise(SettingsWanted); });
             var bell = new Rectangle(gear.X - S(36), gear.Y, gear.Width, gear.Height);
             if (hover == "bell") Fill(g, th.Hover, bell, S(8));
             Bell(g, bell); Put(bell, "bell", delegate { Dismiss(); Win.Notifications(); });
+            var plus = new Rectangle(bell.X - S(36), gear.Y, gear.Width, gear.Height);
+            if (hover == "plus") Fill(g, th.Hover, plus, S(8));
+            Plus(g, plus); Put(plus, "plus", delegate { Raise(NewWanted); });
             using (var p = new Pen(th.Line)) g.DrawLine(p, 0, S(56), Width, S(56));
 
             // Mes
@@ -349,6 +370,16 @@ namespace CalendariBarra
                 b.CloseFigure();
                 g.DrawPath(p, b);
                 g.DrawArc(p, x - 2.2f * k, y + 3.8f * k, 4.4f * k, 3.6f * k, 20, 140);
+            }
+        }
+
+        void Plus(Graphics g, Rectangle r)
+        {
+            float x = r.X + r.Width / 2f, y = r.Y + r.Height / 2f, u = 6.5f * k;
+            using (var p = new Pen(th.Soft, 1.5f * k))
+            {
+                p.StartCap = p.EndCap = LineCap.Round;
+                g.DrawLine(p, x - u, y, x + u, y); g.DrawLine(p, x, y - u, x, y + u);
             }
         }
 

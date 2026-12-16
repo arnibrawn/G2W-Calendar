@@ -1,4 +1,4 @@
-// Lectura del calendari principal de Google amb l'API (events.list), només de lectura.
+// El calendari principal de Google amb l'API: lectura (events.list) i còpia local.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -17,6 +17,8 @@ namespace CalendariBarra
         public DateTime Start, End;
         /// <summary>L'element original, per desar-lo a la còpia local.</summary>
         public Dictionary<string, object> Raw;
+        /// <summary>Si l'ha creat l'app, el número de GoogleCal.Version d'aquell moment (si no, 0).</summary>
+        public int Added;
 
         public bool Cancelled { get { return Status == "cancelled"; } }
 
@@ -135,6 +137,8 @@ namespace CalendariBarra
         /// <summary>Intervals (UTC) baixats en aquesta sessió.</summary>
         public readonly List<KeyValuePair<DateTime, DateTime>> Fresh = new List<KeyValuePair<DateTime, DateTime>>();
         public string Account;
+        /// <summary>Puja cada cop que l'app hi afegeix un esdeveniment que acaba de crear.</summary>
+        public int Version;
 
         /// <summary>D'un any enrere a dos anys endavant, en UTC.</summary>
         public static void Window(DateTime today, out DateTime a, out DateTime b)
@@ -169,15 +173,19 @@ namespace CalendariBarra
             throw new IOException("El calendari té massa esdeveniments");
         }
 
+        public void Merge(DateTime a, DateTime b, List<Dictionary<string, object>> items) { Merge(a, b, items, Version); }
+
         /// <summary>
         /// Posa al dia l'interval [a, b): treu els esdeveniments que hi queden del tot dins i hi posa els que ha donat Google.
+        /// <paramref name="since"/> és el Version de quan es va començar a baixar: el que l'app ha creat després no hi podia ser i es queda.
         /// </summary>
-        public void Merge(DateTime a, DateTime b, List<Dictionary<string, object>> items)
+        public void Merge(DateTime a, DateTime b, List<Dictionary<string, object>> items, int since)
         {
             var gone = new List<string>();
             foreach (KeyValuePair<string, GEvent> kv in Events)
             {
                 GEvent e = kv.Value;
+                if (e.Added > since) continue;
                 // Els de tot el dia depenen de la zona del calendari: es deixa un dia de marge
                 DateTime s = e.StartUtc, en = e.EndUtc, a2 = e.AllDay ? a.AddDays(1) : a, b2 = e.AllDay ? b.AddDays(-1) : b;
                 if (s >= a2 && en <= b2) gone.Add(kv.Key);
@@ -190,6 +198,16 @@ namespace CalendariBarra
                 if (e.Cancelled) Events.Remove(e.Id); else Events[e.Id] = e;
             }
             Ranges.Add(Fresh, a, b);
+        }
+
+        /// <summary>Hi afegeix l'esdeveniment que Google acaba de confirmar. Retorna null si no s'ha de mostrar.</summary>
+        public GEvent Add(Dictionary<string, object> item)
+        {
+            GEvent e = item == null ? null : GEvent.From(item);
+            if (e == null || e.Cancelled) return null;
+            e.Added = ++Version;
+            Events[e.Id] = e;
+            return e;
         }
 
         /// <summary>Les aparicions que toquen [from, to), en hora local.</summary>
