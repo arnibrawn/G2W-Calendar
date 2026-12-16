@@ -18,7 +18,7 @@ using Microsoft.Win32;
 // Les DLL de Windows (DllImport) només es carreguen de System32, mai de la carpeta de l'exe ni de la carpeta actual
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
-namespace CalendariBarra
+namespace TaskbarCal
 {
     public class App : ApplicationContext
     {

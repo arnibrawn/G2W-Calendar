@@ -13,7 +13,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 
-namespace CalendariBarra
+namespace TaskbarCal
 {
     /// <summary>Lectura i escriptura de JSON amb el serialitzador de .NET.</summary>
     public static class Json

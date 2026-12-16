@@ -1,4 +1,4 @@
-using System;using System.Collections.Generic;using System.IO;using System.Linq;using CalendariBarra;
+using System;using System.Collections.Generic;using System.IO;using System.Linq;using TaskbarCal;
 class Proves{static int bad=0;
 static void N(string name,string now,bool exp){if(ClockHook.IsClockName(name,DateTime.Parse(now))!=exp){bad++;Console.WriteLine("FAIL rellotge "+name);}else Console.WriteLine("ok rellotge "+name);}
 static void T(string n,bool got,bool exp){if(got!=exp){bad++;Console.WriteLine("FAIL "+n);}else Console.WriteLine("ok "+n);}

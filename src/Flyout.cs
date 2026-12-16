@@ -5,7 +5,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
-namespace CalendariBarra
+namespace TaskbarCal
 {
     public class Flyout : Form
     {

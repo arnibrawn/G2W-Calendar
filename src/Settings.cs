@@ -5,7 +5,7 @@ using System.IO;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CalendariBarra
+namespace TaskbarCal
 {
     public class Settings : Form
     {
