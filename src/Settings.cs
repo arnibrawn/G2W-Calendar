@@ -44,7 +44,7 @@ namespace CalendariBarra
             y += S(28);
             Lab("Els enllaços es guarden xifrats en aquest ordinador. No els comparteixis.", y + S(60), S(20), th.Soft, false);
             Lab(hotkey, y + S(80), S(20), th.Soft, false);
-            Lab("Versió " + App.Version, y + S(116), S(20), th.Faint, false).Width = S(200);
+            Lab("Versió " + App.Version + Install.Tag, y + S(116), S(20), th.Faint, false).Width = S(200);
             save = new Button { Text = "Comprovar i desar", Width = S(170), Height = S(36), Left = S(370), Top = y + S(108), FlatStyle = FlatStyle.Flat, BackColor = th.Accent, ForeColor = th.OnAccent };
             save.FlatAppearance.BorderSize = 0; save.Click += Save; Controls.Add(save); AcceptButton = save;
             ClientSize = new Size(S(560), save.Bottom + S(20));

@@ -86,7 +86,7 @@ namespace CalendariBarra
             menu.Items.Add("Configuració…", null, delegate { OpenSettings(); });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Tancar", null, delegate { Quit(); });
-            tray = new NotifyIcon { ContextMenuStrip = menu, Text = "Calendari" };
+            tray = new NotifyIcon { ContextMenuStrip = menu, Text = "Calendari" + Install.Tag };
             DayIcon(); tray.Visible = true;
             tray.MouseClick += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Toggle(); };
 
@@ -192,7 +192,7 @@ namespace CalendariBarra
                 if (Win.IsWindows) Win.DestroyIcon(h);
                 if (old != null) old.Dispose();
             }
-            tray.Text = Cat.Up(Cat.Day(iconDay));
+            tray.Text = Cat.Up(Cat.Day(iconDay)) + Install.Tag;
         }
 
         void Quit() { tray.Visible = false; tick.Stop(); key.Dispose(); clock.Dispose(); SystemEvents.DisplaySettingsChanged -= Moved; SystemEvents.PowerModeChanged -= Resumed; ExitThread(); }
