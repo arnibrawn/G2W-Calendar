@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Privacy policy · G2W Calendar</title>
-<meta name="description" content="Privacy policy of G2W Calendar, a Windows app that shows your Google Calendar.">
+<title>Privacy policy · TaskbarCal for Google Calendar</title>
+<meta name="description" content="Privacy policy of TaskbarCal for Google Calendar, a Windows app that shows your Google Calendar.">
 <style>
   :root { color-scheme: light dark; --text: #1a1a1a; --soft: #5a5a5a; --back: #f7f7f7; --line: #dedede; --accent: #0067c0; }
   @media (prefers-color-scheme: dark) { :root { --text: #f2f2f2; --soft: #b5b5b5; --back: #202020; --line: #3d3d3d; --accent: #4cc2ff; } }
@@ -23,11 +23,11 @@
 </head>
 <body>
 <main>
-  <p><a href="./">← G2W Calendar</a></p>
+  <p><a href="./">← TaskbarCal for Google Calendar</a></p>
   <h1>Privacy policy</h1>
   <p class="date">Last updated: 16 December 2026</p>
 
-  <p>G2W Calendar is a free, open-source Windows app that shows your calendars when you click the clock on the taskbar. This policy explains what data the app uses, where it goes and how you can remove it.</p>
+  <p>TaskbarCal for Google Calendar (formerly G2W Calendar) is a free, open-source Windows app that shows your calendars when you click the clock on the taskbar. This policy explains what data the app uses, where it goes and how you can remove it.</p>
 
   <h2>In short</h2>
   <ul>
@@ -60,7 +60,7 @@
     <li>if you connect your Google account: the client ID and secret from the OAuth client file you choose, the Google permission (the refresh token) and the account name, and</li>
     <li>a local copy of your calendars, so the app can show them when you are offline.</li>
   </ul>
-  <p>The short-lived access token is only kept in memory. These files are stored in <code>%LOCALAPPDATA%\CalendariBarra</code> (<code>%LOCALAPPDATA%\CalendariBarra-prova</code> for test versions). Only your Windows user account on that computer can decrypt them. The app's preferences, such as whether it opens when you click the clock, are stored in the Windows registry under <code>HKEY_CURRENT_USER\Software\CalendariBarra</code> and contain no calendar data.</p>
+  <p>The short-lived access token is only kept in memory. These files are stored in <code>%LOCALAPPDATA%\TaskbarCal</code> (<code>%LOCALAPPDATA%\TaskbarCal-prova</code> for test versions). Only your Windows user account on that computer can decrypt them. The app's preferences, such as whether it opens when you click the clock, are stored in the Windows registry under <code>HKEY_CURRENT_USER\Software\TaskbarCal</code> and contain no calendar data. If you used G2W Calendar before, the installed app copies that version's data and settings once, on your own computer, from <code>%LOCALAPPDATA%\CalendariBarra</code> and <code>HKEY_CURRENT_USER\Software\CalendariBarra</code>, and doesn't delete them.</p>
 
   <h2>What the app never does</h2>
   <ul>
@@ -73,21 +73,21 @@
   <h2>How to disconnect the app and delete your data</h2>
   <ol>
     <li><strong>Disconnect the app:</strong> open the app's settings, disconnect your Google account and remove your calendar links. Disconnecting deletes the saved permission and the local copy of your Google calendar, and the installed version also revokes the permission at Google. Test versions don't revoke it, because that would also disconnect the installed version.</li>
-    <li><strong>Delete the local data:</strong> close the app and delete the folder <code>%LOCALAPPDATA%\CalendariBarra</code> (and <code>%LOCALAPPDATA%\CalendariBarra-prova</code>, if it exists). You can paste the path into the File Explorer address bar.</li>
+    <li><strong>Delete the local data:</strong> close the app and delete the folder <code>%LOCALAPPDATA%\TaskbarCal</code> (and <code>%LOCALAPPDATA%\TaskbarCal-prova</code>, if it exists). If you used G2W Calendar before, also delete <code>%LOCALAPPDATA%\CalendariBarra</code> and <code>%LOCALAPPDATA%\CalendariBarra-prova</code>. You can paste the path into the File Explorer address bar.</li>
     <li><strong>Revoke the Google permission:</strong> go to <a href="https://myaccount.google.com/connections">https://myaccount.google.com/connections</a>, choose the app (it has the name you gave your OAuth client in Google Cloud) and remove its access.</li>
   </ol>
 
   <h2>Google API Services User Data Policy</h2>
-  <p>G2W Calendar's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+  <p>TaskbarCal's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
 
   <h2>Changes to this policy</h2>
-  <p>If this policy changes, the new version will be published on this page with a new date. The history of changes is public in the <a href="https://github.com/arnibrawn/G2W-Calendar">project repository</a>.</p>
+  <p>If this policy changes, the new version will be published on this page with a new date. The history of changes is public in the <a href="https://github.com/arnibrawn/TaskbarCal">project repository</a>.</p>
 
   <h2>Contact</h2>
-  <p>For questions about this policy or your data, open an issue in the project repository: <a href="https://github.com/arnibrawn/G2W-Calendar/issues">github.com/arnibrawn/G2W-Calendar/issues</a>. Issues are public, so please don't include your calendar links or other personal data.</p>
+  <p>For questions about this policy or your data, open an issue in the project repository: <a href="https://github.com/arnibrawn/TaskbarCal/issues">github.com/arnibrawn/TaskbarCal/issues</a>. Issues are public, so please don't include your calendar links or other personal data.</p>
 
   <footer>
-    G2W Calendar is an independent open-source project and is not affiliated with Google.
+    TaskbarCal is an independent open-source project and is not affiliated with Google.
   </footer>
 </main>
 </body>

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>G2W Calendar</title>
-<meta name="description" content="G2W Calendar shows your Google Calendar when you click the clock on the Windows 11 taskbar.">
+<title>TaskbarCal for Google Calendar</title>
+<meta name="description" content="TaskbarCal for Google Calendar: your Google Calendar in the Windows taskbar. Click the clock and it opens.">
 <style>
   :root { color-scheme: light dark; --text: #1a1a1a; --soft: #5a5a5a; --back: #f7f7f7; --card: #ffffff; --line: #dedede; --accent: #0067c0; }
   @media (prefers-color-scheme: dark) { :root { --text: #f2f2f2; --soft: #b5b5b5; --back: #202020; --card: #2b2b2b; --line: #3d3d3d; --accent: #4cc2ff; } }
@@ -13,7 +13,8 @@
   main { max-width: 760px; margin: 0 auto; padding: 32px 20px 48px; }
   h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 4px; }
   h2 { font-size: 1.25rem; margin: 32px 0 8px; }
-  .lead { color: var(--soft); font-size: 1.1rem; margin: 0 0 24px; }
+  .lead { color: var(--soft); font-size: 1.1rem; margin: 0 0 4px; }
+  .note { color: var(--soft); margin: 0 0 24px; }
   a { color: var(--accent); }
   .shot { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
   .shot img { width: 100%; max-width: 300px; height: auto; border-radius: 12px; border: 1px solid var(--line); background: var(--card); }
@@ -27,14 +28,15 @@
 </head>
 <body>
 <main>
-  <h1>G2W Calendar</h1>
-  <p class="lead">Your Google Calendar on the Windows 11 taskbar: click the clock and it opens.</p>
+  <h1>TaskbarCal for Google Calendar</h1>
+  <p class="lead">Your Google Calendar in the Windows taskbar: click the clock and it opens.</p>
+  <p class="note">Formerly G2W Calendar.</p>
 
   <div class="shot">
-    <img src="captura.png" width="360" height="720" alt="G2W Calendar showing a month view and the agenda for the selected day, with sample data">
+    <img src="captura.png" width="360" height="720" alt="TaskbarCal showing a month view and the agenda for the selected day, with sample data">
     <div>
       <h2>What it does</h2>
-      <p>Windows 11 shows the month when you click the clock, but not your events. G2W Calendar is a free, open-source Windows app that opens instead, with your busy days marked and your agenda below.</p>
+      <p>Windows 11 shows the month when you click the clock, but not your events. TaskbarCal is a free, open-source Windows app that opens instead, with your busy days marked and your agenda below.</p>
       <ul>
         <li>A month view with dots on the days that have something on, and the agenda for the day you pick.</li>
         <li>A list of upcoming events.</li>
@@ -56,11 +58,11 @@
 
   <ul class="links">
     <li><a href="privacy.html">Privacy policy</a></li>
-    <li><a href="https://github.com/arnibrawn/G2W-Calendar">Source code on GitHub</a></li>
+    <li><a href="https://github.com/arnibrawn/TaskbarCal">Source code on GitHub</a></li>
   </ul>
 
   <footer>
-    G2W Calendar is an independent open-source project and is not affiliated with Google.
+    TaskbarCal is an independent open-source project and is not affiliated with Google.
   </footer>
 </main>
 </body>
