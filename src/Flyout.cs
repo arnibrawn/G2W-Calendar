@@ -16,6 +16,8 @@ namespace CalendariBarra
         public event EventHandler SettingsWanted, RefreshWanted;
         /// <summary>El botó "+" o Ctrl + N: crear un esdeveniment el dia triat (Selected).</summary>
         public event EventHandler NewWanted;
+        /// <summary>S'ha clicat un esdeveniment de Google (de l'API): obrir-lo per editar-lo.</summary>
+        public event Action<Occ> EditWanted;
         /// <summary>Quins dies es mostren (hora local): si Google no els té baixats, es demanen.</summary>
         public event Action<DateTime, DateTime> RangeShown;
         public DateTime HiddenAt = DateTime.MinValue;
@@ -339,6 +341,8 @@ namespace CalendariBarra
             Rectangle hr = Rectangle.Intersect(r, clip);
             if (hr.Height > 0) Put(hr, id, delegate
             {
+                // Els de Google per l'API s'obren per editar-los; el Moodle, el tercer calendari i l'iCal de Google, al navegador com sempre
+                if (o.Source == 0 && o.Id != null && store.Google.Connected && EditWanted != null) { Dismiss(); EditWanted(o); return; }
                 Win.Open(string.IsNullOrEmpty(o.Link) ? "https://calendar.google.com/calendar/r/day/" + d.Year + "/" + d.Month + "/" + d.Day + gu : store.LinkFor(o));
                 Dismiss();
             });
