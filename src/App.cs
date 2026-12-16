@@ -18,7 +18,7 @@ namespace CalendariBarra
 {
     public class App : ApplicationContext
     {
-        const string OwnKey = @"Software\CalendariBarra";
+        static readonly string OwnKey = Install.RegKey(Install.Test); // la versió de prova té la seva configuració
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "CalendariBarra";
         readonly Store store = new Store();
         readonly Flyout fly; readonly NotifyIcon tray; readonly HotKey key; readonly ClockHook clock;
@@ -72,6 +72,7 @@ namespace CalendariBarra
 
         App(bool quiet)
         {
+            Install.PrepareTest();
             store.Load();
             try { appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { appIcon = SystemIcons.Application; }
             fly = new Flyout(store);
@@ -85,12 +86,12 @@ namespace CalendariBarra
             menu.Items.Add("Configuració…", null, delegate { OpenSettings(); });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Tancar", null, delegate { Quit(); });
-            tray = new NotifyIcon { ContextMenuStrip = menu, Text = "Calendari" };
+            tray = new NotifyIcon { ContextMenuStrip = menu, Text = "Calendari" + Install.Tag };
             DayIcon(); tray.Visible = true;
             tray.MouseClick += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Toggle(); };
 
             key = new HotKey(); key.Pressed += delegate { Toggle(); };
-            if (AutoStart) AutoStart = true; // si has mogut l'exe, actualitza el camí
+            if (AutoStart) AutoStart = true; // si l'exe instal·lat ha canviat de lloc, actualitza el camí
 
             clock = new ClockHook { Enabled = OnClock };
             clock.Clicked += delegate(Point p) { Post(delegate { if (fly.Visible) fly.Dismiss(); else Show(p); }); };
@@ -191,7 +192,7 @@ namespace CalendariBarra
                 if (Win.IsWindows) Win.DestroyIcon(h);
                 if (old != null) old.Dispose();
             }
-            tray.Text = Cat.Up(Cat.Day(iconDay));
+            tray.Text = Cat.Up(Cat.Day(iconDay)) + Install.Tag;
         }
 
         void Quit() { tray.Visible = false; tick.Stop(); key.Dispose(); clock.Dispose(); SystemEvents.DisplaySettingsChanged -= Moved; SystemEvents.PowerModeChanged -= Resumed; ExitThread(); }
@@ -203,11 +204,13 @@ namespace CalendariBarra
             set { try { using (RegistryKey r = Registry.CurrentUser.CreateSubKey(OwnKey)) r.SetValue("ClicRellotge", value ? 1 : 0); } catch (Exception) { } }
         }
 
+        /// <summary>Obrir-lo amb Windows. Les versions de prova no el llegeixen ni el toquen mai.</summary>
         public static bool AutoStart
         {
-            get { try { using (RegistryKey r = Registry.CurrentUser.OpenSubKey(RunKey)) return r != null && r.GetValue(RunName) != null; } catch (Exception) { return false; } }
+            get { if (Install.Test) return false; try { using (RegistryKey r = Registry.CurrentUser.OpenSubKey(RunKey)) return r != null && r.GetValue(RunName) != null; } catch (Exception) { return false; } }
             set
             {
+                if (Install.Test) return;
                 try
                 {
                     using (RegistryKey r = Registry.CurrentUser.CreateSubKey(RunKey))

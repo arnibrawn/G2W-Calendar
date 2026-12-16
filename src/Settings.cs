@@ -38,12 +38,13 @@ namespace CalendariBarra
                 y = msg[i].Bottom + S(8);
             }
             show = Check("Mostrar els enllaços", y, false); show.CheckedChanged += delegate { foreach (TextBox b in box) b.UseSystemPasswordChar = !show.Checked; };
-            auto = Check("Obrir-lo quan s'engegui l'ordinador", y + S(28), App.AutoStart);
+            auto = Check("Obrir-lo quan s'engegui l'ordinador" + (Install.Test ? " (només la versió instal·lada)" : ""), y + S(28), App.AutoStart);
+            auto.Enabled = !Install.Test;
             clock = Check("Obrir-lo en clicar l'hora de la barra de tasques" + clockState, y + S(56), App.OnClock);
             y += S(28);
             Lab("Els enllaços es guarden xifrats en aquest ordinador. No els comparteixis.", y + S(60), S(20), th.Soft, false);
             Lab(hotkey, y + S(80), S(20), th.Soft, false);
-            Lab("Versió " + App.Version, y + S(116), S(20), th.Faint, false).Width = S(200);
+            Lab("Versió " + App.Version + Install.Tag, y + S(116), S(20), th.Faint, false).Width = S(200);
             save = new Button { Text = "Comprovar i desar", Width = S(170), Height = S(36), Left = S(370), Top = y + S(108), FlatStyle = FlatStyle.Flat, BackColor = th.Accent, ForeColor = th.OnAccent };
             save.FlatAppearance.BorderSize = 0; save.Click += Save; Controls.Add(save); AcceptButton = save;
             ClientSize = new Size(S(560), save.Bottom + S(20));
@@ -95,7 +96,8 @@ namespace CalendariBarra
             try
             {
                 for (int i = 0; i < 3; i++) if (err[i] == null) store.SetUrl(store.Sources[i], url[i]);
-                App.AutoStart = auto.Checked; App.OnClock = clock.Checked;
+                if (!Install.Test) App.AutoStart = auto.Checked;
+                App.OnClock = clock.Checked;
             }
             catch (Exception ex) { ok = false; MessageBox.Show(this, "No s'ha pogut desar: " + ex.Message, Text); }
             if (Saved != null) Saved(this, EventArgs.Empty);
