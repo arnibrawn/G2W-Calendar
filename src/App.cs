@@ -60,17 +60,24 @@ namespace CalendariBarra
             try
             {
                 using (Process me = Process.GetCurrentProcess())
+                {
+                    string mine = me.MainModule.FileName;
                     foreach (Process p in Process.GetProcessesByName(me.ProcessName))
                         using (p)
                         {
-                            if (p.Id == me.Id || p.SessionId != me.SessionId) continue;
-                            string exe = p.MainModule.FileName;
-                            // El mateix fitxer no es pot haver canviat mentre és obert: és la mateixa versió
-                            if (string.Equals(exe, me.MainModule.FileName, StringComparison.OrdinalIgnoreCase)) continue;
-                            p.Kill(); any |= p.WaitForExit(5000);
+                            try
+                            {
+                                if (p.Id == me.Id || p.SessionId != me.SessionId) continue;
+                                string exe = p.MainModule.FileName;
+                                // El mateix fitxer no es pot haver canviat mentre és obert: és la mateixa versió
+                                if (string.Equals(exe, mine, StringComparison.OrdinalIgnoreCase)) continue;
+                                p.Kill(); any |= p.WaitForExit(5000);
+                            }
+                            catch (Exception) { } // sense permís per mirar-lo (o ja s'ha tancat): es queda com estava i es miren els altres
                         }
+                }
             }
-            catch (Exception) { } // sense permís per mirar-lo: es queda com estava
+            catch (Exception) { }
             return any;
         }
 
