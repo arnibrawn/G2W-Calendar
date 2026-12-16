@@ -321,4 +321,12 @@ static void LoopbackTests(){
  Hit(port,"/?state="+Uri.EscapeDataString(q["state"])+"&code=x");
  T("client rebutjat a l'intercanvi",done.WaitOne(5000)&&l.Result==null&&l.BadClient,true);
  T("limit de 5 minuts",GoogleLogin.Limit==TimeSpan.FromMinutes(5),true);
+ // Si falla l'inici despres d'obrir el port (el navegador no s'obre), el port es tanca de seguida i no avisa
+ var gc2=GoogleClient.Parse(ClientJson("installed",FakeId,"GOCSPX-inventat_0123456789"));
+ var lf=new GoogleLogin(gc2,tok); int fport=0; bool avisa=false; lf.Finished+=x=>avisa=true;
+ bool llenca=false;
+ try{lf.Start(u=>{fport=new Uri(Qs(new Uri(u).Query)["redirect_uri"]).Port;T("port obert abans de fallar",!Closed(fport),true);throw new IOException();});}catch(IOException){llenca=true;}
+ T("inici fallit tanca el port",llenca&&fport>0&&Closed(fport),true);
+ System.Threading.Thread.Sleep(300);
+ T("inici fallit no avisa",!avisa,true);
 }}

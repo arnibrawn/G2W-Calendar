@@ -101,7 +101,8 @@ namespace CalendariBarra
             var l = new GoogleLogin(store.Google.Client, GoogleHttp.Send);
             l.Finished += delegate(GoogleLogin x) { try { BeginInvoke((Action)delegate { LoggedIn(x); }); } catch (InvalidOperationException) { } };
             login = l;
-            try { l.Start(Win.Open); }
+            try { l.Start(delegate(string url) { if (!Win.TryOpen(url)) throw new IOException(); }); } // si falla, el port ja s'ha tancat
+            catch (IOException) { login = null; Note("No s'ha pogut obrir el navegador.", true); return; }
             catch (Exception) { login = null; Note("No s'ha pogut obrir la connexió en aquest ordinador.", true); return; }
             ShowGoogle();
         }

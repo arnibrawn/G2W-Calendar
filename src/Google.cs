@@ -412,16 +412,31 @@ namespace CalendariBarra
                 "code_challenge", challenge, "code_challenge_method", "S256", "state", state, "access_type", "offline", "prompt", "consent");
         }
 
-        /// <summary>Obre el port i el navegador. Torna de seguida.</summary>
+        /// <summary>
+        /// Obre el port i el navegador. Torna de seguida.
+        /// Si alguna cosa falla després d'obrir el port (per exemple, el navegador no s'obre), el tanca de seguida,
+        /// no avisa amb Finished i torna a llançar l'excepció.
+        /// </summary>
         public void Start(Action<string> openBrowser)
         {
             listener = new TcpListener(IPAddress.Loopback, 0) { ExclusiveAddressUse = true };
             listener.Start();
-            redirect = "http://127.0.0.1:" + ((IPEndPoint)listener.LocalEndpoint).Port + "/";
-            timer = new Timer(delegate { Stop("Ha passat massa estona. Torna-ho a provar."); }, null, Limit, TimeSpan.FromMilliseconds(-1));
-            var th = new Thread(Run) { IsBackground = true, Name = "Connexió amb Google" };
-            th.Start();
-            openBrowser(AuthUri(client.Id, redirect, Pkce.Challenge(verifier), state));
+            try
+            {
+                redirect = "http://127.0.0.1:" + ((IPEndPoint)listener.LocalEndpoint).Port + "/";
+                timer = new Timer(delegate { Stop("Ha passat massa estona. Torna-ho a provar."); }, null, Limit, TimeSpan.FromMilliseconds(-1));
+                var th = new Thread(Run) { IsBackground = true, Name = "Connexió amb Google" };
+                th.Start();
+                openBrowser(AuthUri(client.Id, redirect, Pkce.Challenge(verifier), state));
+            }
+            catch (Exception)
+            {
+                Interlocked.Exchange(ref finished, 1); // ningú no espera cap resposta
+                cancelled = true;
+                Stop("No s'ha pogut començar la connexió.");
+                if (timer != null) timer.Dispose();
+                throw;
+            }
         }
 
         public void Cancel() { cancelled = true; Stop("S'ha cancel·lat la connexió."); }
