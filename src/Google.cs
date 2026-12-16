@@ -212,8 +212,10 @@ namespace CalendariBarra
             {
                 if (form != null)
                 {
-                    byte[] b = Encoding.ASCII.GetBytes(form);
-                    rq.ContentType = "application/x-www-form-urlencoded"; rq.ContentLength = b.Length;
+                    // Un cos que comença per "{" és JSON (en UTF-8, per als accents); si no, és un formulari
+                    bool json = form.StartsWith("{", StringComparison.Ordinal);
+                    byte[] b = json ? new UTF8Encoding(false).GetBytes(form) : Encoding.ASCII.GetBytes(form);
+                    rq.ContentType = json ? "application/json; charset=utf-8" : "application/x-www-form-urlencoded"; rq.ContentLength = b.Length;
                     using (Stream s = rq.GetRequestStream()) s.Write(b, 0, b.Length);
                 }
                 using (var rs = (HttpWebResponse)rq.GetResponse()) return Read(rs);
@@ -357,14 +359,34 @@ namespace CalendariBarra
         /// <summary>GET a l'API amb el token. Si caduca enmig, el renova un cop.</summary>
         public HttpReply Get(HttpSend http, string url)
         {
-            HttpReply r = http("GET", url, null, AccessToken(http, false));
-            if (r.Status == 401) r = http("GET", url, null, AccessToken(http, true));
-            if (r.Status == 401 || (r.Status == 403 && (r.Body.IndexOf("insufficientPermissions", StringComparison.Ordinal) >= 0 || r.Body.IndexOf("ACCESS_TOKEN_SCOPE_INSUFFICIENT", StringComparison.Ordinal) >= 0)))
+            bool sent = false;
+            HttpReply r = Call(http, "GET", url, null, ref sent);
+            if (r.Status != 200) throw new IOException("Google ha respost amb un error (" + r.Status + ")");
+            return r;
+        }
+
+        /// <summary>
+        /// Una petició a l'API amb el token. Si Google respon 401, renova el token i la repeteix un sol cop (és l'únic reintent).
+        /// <paramref name="sent"/> es posa a true just abans d'enviar-la: si després falla la connexió, no se sap si Google l'ha rebuda.
+        /// </summary>
+        public HttpReply Call(HttpSend http, string method, string url, string body, ref bool sent)
+        {
+            string token = AccessToken(http, false);
+            sent = true;
+            HttpReply r = http(method, url, body, token);
+            if (r.Status == 401)
+            {
+                sent = false; // amb un 401 Google no n'ha fet res
+                token = AccessToken(http, true);
+                sent = true;
+                r = http(method, url, body, token);
+            }
+            string b = r.Body ?? "";
+            if (r.Status == 401 || (r.Status == 403 && (b.IndexOf("insufficientPermissions", StringComparison.Ordinal) >= 0 || b.IndexOf("ACCESS_TOKEN_SCOPE_INSUFFICIENT", StringComparison.Ordinal) >= 0)))
             {
                 NeedsReconnect = true;
                 throw new GoogleAuthException();
             }
-            if (r.Status != 200) throw new IOException("Google ha respost amb un error (" + r.Status + ")");
             return r;
         }
 
