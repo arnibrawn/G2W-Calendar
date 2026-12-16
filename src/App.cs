@@ -23,6 +23,13 @@ namespace TaskbarCal
     public class App : ApplicationContext
     {
         static readonly string OwnKey = Install.RegKey(Install.Test); // la versió de prova té la seva configuració
+        /// <summary>El senyal per obrir el calendari d'una còpia que ja és en marxa.</summary>
+        const string Signal = @"Local\TaskbarCal.Obrir";
+        /// <summary>
+        /// El mateix senyal de la versió antiga (CalendariBarra). TaskbarCal també el té obert: si després s'obre una CalendariBarra.exe,
+        /// veu que ja n'hi ha una en marxa, li demana que s'obri i es tanca. Així mai no n'escolten el rellotge dues alhora.
+        /// </summary>
+        const string OldSignal = @"Local\CalendariBarra.Obrir";
         readonly Store store = new Store();
         readonly Flyout fly; readonly NotifyIcon tray; readonly HotKey key; readonly ClockHook clock;
         readonly System.Windows.Forms.Timer tick;
@@ -33,52 +40,81 @@ namespace TaskbarCal
         [STAThread]
         static void Main(string[] args)
         {
-            bool mine, replaced = ReplaceOthers();
-            using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\CalendariBarra.Obrir", out mine))
+            bool mine, oldMine, oldLeft, replaced = ReplaceOthers(out oldLeft);
+            EventWaitHandle old;
+            try { old = new EventWaitHandle(false, EventResetMode.AutoReset, OldSignal, out oldMine); }
+            catch (Exception) { return; } // la versió antiga és en marxa amb uns altres permisos: no se'n pot obrir una altra al costat
+            using (old)
+            using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset, Signal, out mine))
             {
                 if (!mine && !replaced) { signal.Set(); return; } // ja està en marxa: que s'obri
+                if (oldLeft || (!oldMine && !replaced)) { old.Set(); return; } // la versió antiga no s'ha pogut tancar: que s'obri ella
                 Win.DpiAware();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 var app = new App(Array.IndexOf(args, "--segon-pla") >= 0);
-                RegisteredWaitHandle w = ThreadPool.RegisterWaitForSingleObject(signal, delegate
+                WaitOrTimerCallback open = delegate
                 {
                     try { app.fly.BeginInvoke((Action)app.Show); } catch (InvalidOperationException) { }
-                }, null, -1, false);
+                };
+                RegisteredWaitHandle w = ThreadPool.RegisterWaitForSingleObject(signal, open, null, -1, false);
+                RegisteredWaitHandle wOld = ThreadPool.RegisterWaitForSingleObject(old, open, null, -1, false);
                 Application.Run(app);
-                w.Unregister(null);
+                w.Unregister(null); wOld.Unregister(null);
             }
         }
 
         public static string Version { get { return Assembly.GetExecutingAssembly().GetName().Version.ToString(3); } }
 
-        /// <summary>Si hi ha oberta una altra versió (o una altra còpia de l'exe), la tanca per ocupar-ne el lloc.</summary>
-        static bool ReplaceOthers()
+        /// <summary>
+        /// Si hi ha oberta una altra versió (una altra còpia de l'exe, o la versió antiga CalendariBarra), la tanca per ocupar-ne el lloc.
+        /// Només els processos d'aquesta sessió i que, pel nom de producte del fitxer, són realment aquesta app.
+        /// <paramref name="oldLeft"/>: hi ha una versió antiga que no s'ha pogut tancar.
+        /// </summary>
+        static bool ReplaceOthers(out bool oldLeft)
         {
-            bool any = false;
+            bool any = false; oldLeft = false;
             try
             {
                 using (Process me = Process.GetCurrentProcess())
                 {
                     string mine = me.MainModule.FileName;
-                    foreach (Process p in Process.GetProcessesByName(me.ProcessName))
-                        using (p)
-                        {
-                            try
+                    var names = new List<string> { me.ProcessName };
+                    foreach (string n in new[] { Install.Name, Install.OldName })
+                        if (!names.Exists(x => string.Equals(x, n, StringComparison.OrdinalIgnoreCase))) names.Add(n);
+                    foreach (string name in names)
+                        foreach (Process p in Process.GetProcessesByName(name))
+                            using (p)
                             {
-                                if (p.Id == me.Id || p.SessionId != me.SessionId) continue;
-                                string exe = p.MainModule.FileName;
-                                // El mateix fitxer no es pot haver canviat mentre és obert: és la mateixa versió
-                                if (string.Equals(exe, mine, StringComparison.OrdinalIgnoreCase)) continue;
-                                p.Kill(); any |= p.WaitForExit(5000);
+                                bool isOld = false;
+                                try
+                                {
+                                    if (p.Id == me.Id || p.SessionId != me.SessionId) continue;
+                                    string exe = p.MainModule.FileName;
+                                    // El mateix fitxer no es pot haver canviat mentre és obert: és la mateixa versió
+                                    if (string.Equals(exe, mine, StringComparison.OrdinalIgnoreCase)) continue;
+                                    string product = FileVersionInfo.GetVersionInfo(exe).ProductName;
+                                    if (!IsOurs(product)) continue; // un altre programa amb el mateix nom: no es toca
+                                    isOld = product == Install.OldProduct;
+                                    p.Kill();
+                                    bool gone = p.WaitForExit(5000);
+                                    any |= gone;
+                                    if (isOld && !gone) oldLeft = true;
+                                }
+                                catch (Exception)
+                                {
+                                    // Sense permís per mirar-lo o tancar-lo (o ja s'ha tancat sol): es queda com estava i es miren els altres
+                                    if (isOld) try { if (!p.HasExited) oldLeft = true; } catch (Exception) { oldLeft = true; }
+                                }
                             }
-                            catch (Exception) { } // sense permís per mirar-lo (o ja s'ha tancat): es queda com estava i es miren els altres
-                        }
                 }
             }
             catch (Exception) { }
             return any;
         }
+
+        /// <summary>El nom de producte d'un exe és el d'aquesta app (TaskbarCal) o el de la versió antiga.</summary>
+        public static bool IsOurs(string product) { return product == Install.Name || product == Install.OldProduct; }
 
         App(bool quiet)
         {

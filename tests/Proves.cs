@@ -197,6 +197,9 @@ static void Migracio(){
   Install.Prepare(false,L,r,NewExe(L));
   T("installada: Prepare migra",AllCopied(L)&&r.Get(Install.RunKey,Install.OldRunName)==null,true);
 
+  // Nomes es tanquen els processos que son realment aquesta app
+  T("producte: TaskbarCal i l'antiga",App.IsOurs("TaskbarCal")&&App.IsOurs("Calendari a la barra"),true);
+  T("producte: un altre programa no",App.IsOurs(null)||App.IsOurs("")||App.IsOurs("Calendari")||App.IsOurs("taskbarcal"),false);
  }finally{Migration.Step=null;try{Directory.Delete(root,true);}catch(Exception){}}
 }
 
