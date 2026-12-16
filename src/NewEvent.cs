@@ -17,6 +17,7 @@ namespace CalendariBarra
         public TimeSpan StartTime, EndTime;
 
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+        public const string BadDate = "La data no és vàlida.", EndBeforeStart = "El final no pot ser abans de l'inici.";
 
         public DateTime Start { get { return StartDay.Date + StartTime; } }
         public DateTime End { get { return EndDay.Date + EndTime; } }
@@ -56,9 +57,9 @@ namespace CalendariBarra
         /// <summary>Per què no es pot desar, o null.</summary>
         public string Problem(TimeZoneInfo tz)
         {
-            if (StartDay.Year < 1971 || EndDay.Year > 2200) return "La data no és vàlida.";
-            if (AllDay) return EndDay.Date < StartDay.Date ? "El final no pot ser abans de l'inici." : null;
-            return Calendar.ToUtc(End, tz) < Calendar.ToUtc(Start, tz) ? "El final no pot ser abans de l'inici." : null;
+            if (StartDay.Year < 1971 || EndDay.Year > 2200) return BadDate;
+            if (AllDay) return EndDay.Date < StartDay.Date ? EndBeforeStart : null;
+            return Calendar.ToUtc(End, tz) < Calendar.ToUtc(Start, tz) ? EndBeforeStart : null;
         }
 
         /// <summary>Una sola línia i sense espais als extrems.</summary>
@@ -159,7 +160,7 @@ namespace CalendariBarra
         static SaveResult R(Outcome o, Dictionary<string, object> item, string msg) { return new SaveResult { Outcome = o, Item = item, Message = msg }; }
 
         const string Retry = " Torna a desar: no es duplicarà.";
-        const string StillUnsure = " Encara no se sap si l'intent anterior l'ha creat: comprova-ho al calendari o torna a desar, que no es duplicarà.";
+        public const string StillUnsure = " Encara no se sap si l'intent anterior l'ha creat: comprova-ho al calendari o torna a desar, que no es duplicarà.";
 
         /// <summary>
         /// Aquest intent no ha creat res. Però si n'hi ha un d'anterior sense resoldre, potser aquell sí:

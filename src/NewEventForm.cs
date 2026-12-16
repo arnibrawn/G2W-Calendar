@@ -19,6 +19,15 @@ namespace CalendariBarra
         internal readonly CheckBox AllDay;
         internal readonly Button SaveButton, CancelBtn;
         readonly Label msg;
+        /// <summary>On va el missatge. Creix amb el text; només si no hi cap a la pantalla, es desplaça.</summary>
+        internal readonly Panel MsgArea;
+        readonly Panel footLine;
+        readonly int msgTop;
+        bool placed;
+        internal const string DateBad = "Aquesta data no s'entén. Escriu-la com 16/12/2026.", TimeBad = "Aquesta hora no s'entén. Escriu-la com 9:30.",
+            Saving = "Desant a Google Calendar…", Crashed = "No s'ha pogut desar l'esdeveniment.";
+        /// <summary>Tots els textos fixos que poden sortir a l'espai del missatge (els de Google els dóna EventCreator).</summary>
+        internal static readonly string[] Texts = { DateBad, TimeBad, Saving, Crashed, Crashed + EventCreator.StillUnsure, Draft.BadDate, Draft.EndBeforeStart };
         readonly Draft first, state;
         readonly EventCreator creator = new EventCreator();
         readonly List<IDisposable> fonts = new List<IDisposable>();
@@ -86,24 +95,26 @@ namespace CalendariBarra
             Controls.Add(place);
             y += S(RowH + 8);
 
-            msg = new Label { Left = S(Pad), Top = y, Width = S(W - 2 * Pad), Height = S(40), Font = small, ForeColor = th.Soft, UseMnemonic = false, AutoSize = false };
-            Controls.Add(msg);
-            y += S(40 + 6);
+            msgTop = y;
+            MsgArea = new Panel { Left = S(Pad), Top = y, Width = S(W - 2 * Pad), Height = S(40), BackColor = th.Back, TabStop = false };
+            msg = new Label { Left = 0, Top = 0, Width = MsgArea.Width, Height = S(40), Font = small, ForeColor = th.Soft, UseMnemonic = false, AutoSize = false, UseCompatibleTextRendering = false };
+            MsgArea.Controls.Add(msg);
+            Controls.Add(MsgArea);
 
-            Controls.Add(new Panel { Left = 0, Top = y, Width = S(W), Height = 1, BackColor = th.Line });
-            SaveButton = Btn("Desar", true, S(W - Pad - 120), y + S(16)); SaveButton.TabIndex = tab + 1;
-            CancelBtn = Btn("Cancel·lar", false, SaveButton.Left - S(10 + 120), y + S(16)); CancelBtn.TabIndex = tab;
+            footLine = new Panel { Left = 0, Width = S(W), Height = 1, BackColor = th.Line };
+            Controls.Add(footLine);
+            SaveButton = Btn("Desar", true, S(W - Pad - 120), 0); SaveButton.TabIndex = tab + 1;
+            CancelBtn = Btn("Cancel·lar", false, SaveButton.Left - S(10 + 120), 0); CancelBtn.TabIndex = tab;
             SaveButton.Click += delegate { Save(); };
             CancelBtn.Click += delegate { Close(); };
             AcceptButton = SaveButton; CancelButton = CancelBtn;
-            ClientSize = new Size(S(W), y + S(FootH));
+            Fit();
 
             StartDay.ValueChanged += delegate { StartMoved(); };
             StartTime.ValueChanged += delegate { StartMoved(); };
             EndDay.ValueChanged += delegate { state.EndDay = EndDay.Value; Check(); };
             EndTime.ValueChanged += delegate { state.EndTime = EndTime.Value; Check(); };
             ShowTimes();
-            Place();
         }
 
         Font F(string name, float px) { var f = new Font(name, px * k, FontStyle.Regular, GraphicsUnit.Pixel); fonts.Add(f); return f; }
@@ -129,13 +140,40 @@ namespace CalendariBarra
         {
             base.OnHandleCreated(e);
             Win.Attr(Handle, 20, th.Dark ? 1 : 0);
-            Place(); // ara ja se sap la mida de la vora i de la barra de títol
+            Fit(); // ara ja se sap la mida de la vora i de la barra de títol
         }
 
-        /// <summary>Al mig de l'àrea útil de la pantalla, i mai fora.</summary>
-        void Place()
+        /// <summary>L'alçada que necessita el missatge sencer amb aquesta amplada.</summary>
+        int MsgNeed(int width) { return msg.Text == "" ? 0 : msg.GetPreferredSize(new Size(width, 0)).Height + S(2); }
+
+        /// <summary>
+        /// L'espai del missatge creix fins que hi cap sencer, el peu baixa i la finestra s'allarga, sempre dins l'àrea útil.
+        /// Si a la pantalla no hi cap de cap manera, el missatge es desplaça dins del seu espai.
+        /// </summary>
+        void Fit()
         {
-            Location = new Point(work.Left + Math.Max(0, (work.Width - Width) / 2), work.Top + Math.Max(0, (work.Height - Height) / 2));
+            int chrome = IsHandleCreated ? Math.Max(0, Height - ClientSize.Height) : 0;
+            int rest = msgTop + S(6) + S(FootH);               // tot menys el missatge
+            int room = Math.Max(S(40), work.Height - chrome - rest);
+            int full = MsgArea.Width, need = Math.Max(S(40), MsgNeed(full));
+            bool scroll = need > room;
+            int h = scroll ? room : need;
+            if (scroll) need = MsgNeed(full - SystemInformation.VerticalScrollBarWidth);
+            MsgArea.AutoScroll = false;
+            msg.Width = scroll ? full - SystemInformation.VerticalScrollBarWidth : full; msg.Height = need;
+            MsgArea.Height = h;
+            MsgArea.AutoScrollMinSize = scroll ? new Size(0, need) : Size.Empty;
+            MsgArea.AutoScroll = scroll;
+            int y = msgTop + h + S(6);
+            footLine.Top = y; SaveButton.Top = CancelBtn.Top = y + S(16);
+            ClientSize = new Size(S(W), y + S(FootH));
+            // El primer cop, al mig; després es queda on és, però si ha crescut i surt per baix, puja
+            int top = placed ? Top : work.Top + (work.Height - Height) / 2;
+            int left = placed ? Left : work.Left + (work.Width - Width) / 2;
+            top = Math.Max(work.Top, Math.Min(top, work.Bottom - Height));
+            left = Math.Max(work.Left, Math.Min(left, work.Right - Width));
+            Location = new Point(left, top);
+            placed = Visible;
         }
 
         protected override void OnShown(EventArgs e) { base.OnShown(e); title.Box.Focus(); }
@@ -168,13 +206,25 @@ namespace CalendariBarra
             Say(p ?? "", p != null);
         }
 
-        void Say(string s, bool bad) { msg.Text = s; msg.ForeColor = bad ? th.Due : th.Soft; }
+        internal void Say(string s, bool bad)
+        {
+            bool same = msg.Text == (s ?? "");
+            msg.Text = s ?? ""; msg.ForeColor = bad ? th.Due : th.Soft;
+            if (!same) Fit();
+        }
+
+        /// <summary>Per a les proves: el missatge es veu sencer, sense desplaçar-lo, i la finestra és dins l'àrea útil.</summary>
+        internal bool MessageFits()
+        {
+            return !MsgArea.AutoScroll && MsgNeed(msg.Width) <= MsgArea.Height && msg.Height <= MsgArea.Height
+                && MsgArea.Bottom <= footLine.Top && SaveButton.Bottom <= ClientSize.Height && work.Contains(Bounds);
+        }
 
         /// <summary>Llegeix les dates i hores escrites. Si alguna no s'entén, hi posa el focus.</summary>
         bool CommitAll()
         {
             Field[] all = state.AllDay ? new Field[] { StartDay, EndDay } : new Field[] { StartDay, StartTime, EndDay, EndTime };
-            foreach (Field f in all) if (!f.Commit()) { Say(f is DateBox ? "Aquesta data no s'entén. Escriu-la com 16/12/2026." : "Aquesta hora no s'entén. Escriu-la com 9:30.", true); f.Box.Focus(); f.Box.SelectAll(); return false; }
+            foreach (Field f in all) if (!f.Commit()) { Say(f is DateBox ? DateBad : TimeBad, true); f.Box.Focus(); f.Box.SelectAll(); return false; }
             return true;
         }
 
@@ -209,13 +259,13 @@ namespace CalendariBarra
             string p = d.Problem(tz);
             if (p != null) { Say(p, true); return; }
             saving = true; Busy(true);
-            Say("Desant a Google Calendar…", false);
+            Say(Saving, false);
             int epoch = store.GoogleEpoch; GoogleAccount acc = store.Google;
             ThreadPool.QueueUserWorkItem(delegate
             {
                 SaveResult r;
                 try { r = creator.Save(GoogleHttp.Send, acc, d, tz); }
-                catch (Exception) { r = new SaveResult { Outcome = creator.Pending ? Outcome.Unsure : Outcome.Failed, Message = "No s'ha pogut desar l'esdeveniment." }; }
+                catch (Exception) { r = new SaveResult { Outcome = creator.Pending ? Outcome.Unsure : Outcome.Failed, Message = creator.Pending ? Crashed + EventCreator.StillUnsure : Crashed }; }
                 post(delegate { Finish(r, epoch); });
             });
         }
